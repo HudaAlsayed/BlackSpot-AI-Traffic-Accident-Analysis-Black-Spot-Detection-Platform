@@ -1,0 +1,105 @@
+{% extends "authority/base_authority.html" %}
+{% block title %}Authority Dashboard{% endblock %}
+{% block nav_dash %}active{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>Authority Dashboard 🛡️</h2>
+  <p>Welcome back, {{ session.authority_name }}. Here's your current overview.</p>
+</div>
+
+<div class="stat-grid">
+  <div class="stat-card" style="border-top: 3px solid var(--accent);">
+    <div class="stat-num" style="color:var(--accent)">{{ pending }}</div>
+    <div class="stat-label">Pending Reports</div>
+  </div>
+  <div class="stat-card" style="border-top: 3px solid var(--accent-green);">
+    <div class="stat-num" style="color:var(--accent-green)">{{ verified }}</div>
+    <div class="stat-label">Verified</div>
+  </div>
+  <div class="stat-card" style="border-top: 3px solid var(--accent-blue);">
+    <div class="stat-num" style="color:#a0b4ff">{{ handled }}</div>
+    <div class="stat-label">Resolved</div>
+  </div>
+  <div class="stat-card" style="border-top: 3px solid var(--muted);">
+    <div class="stat-num">{{ total_reports }}</div>
+    <div class="stat-label">Total Reports</div>
+  </div>
+</div>
+
+<!-- Quick action links -->
+<div style="display:grid; grid-template-columns: repeat(auto-fit,minmax(220px,1fr)); gap:16px; margin-bottom:28px;">
+  <a href="/authority/reports?status=Pending" style="text-decoration:none;">
+    <div class="card" style="border-left: 4px solid var(--accent); display:flex; align-items:center; gap:14px; transition: transform .2s; cursor:pointer;" onmouseover="this.style.transform='translateY(-3px)'" onmouseout="this.style.transform='translateY(0)'">
+      <span style="font-size:32px;">📋</span>
+      <div>
+        <div style="font-family:'Syne',sans-serif; font-weight:700; font-size:16px;">Review Pending</div>
+        <div style="color:var(--muted); font-size:12px;">{{ pending }} reports awaiting review</div>
+      </div>
+    </div>
+  </a>
+  <a href="/authority/blackspots" style="text-decoration:none;">
+    <div class="card" style="border-left: 4px solid var(--accent-red); display:flex; align-items:center; gap:14px; transition: transform .2s; cursor:pointer;" onmouseover="this.style.transform='translateY(-3px)'" onmouseout="this.style.transform='translateY(0)'">
+      <span style="font-size:32px;">🗺️</span>
+      <div>
+        <div style="font-family:'Syne',sans-serif; font-weight:700; font-size:16px;">Blackspot Map</div>
+        <div style="color:var(--muted); font-size:12px;">View AI-identified danger zones</div>
+      </div>
+    </div>
+  </a>
+  <a href="/authority/analytics" style="text-decoration:none;">
+    <div class="card" style="border-left: 4px solid var(--accent-teal); display:flex; align-items:center; gap:14px; transition: transform .2s; cursor:pointer;" onmouseover="this.style.transform='translateY(-3px)'" onmouseout="this.style.transform='translateY(0)'">
+      <span style="font-size:32px;">📈</span>
+      <div>
+        <div style="font-family:'Syne',sans-serif; font-weight:700; font-size:16px;">Analytics</div>
+        <div style="color:var(--muted); font-size:12px;">Charts, trends, risk breakdown</div>
+      </div>
+    </div>
+  </a>
+</div>
+
+<!-- Recent reports table -->
+<div class="card">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+    <div style="font-family:'Syne',sans-serif; font-size:18px; font-weight:700;">Recent Reports</div>
+    <a href="/authority/reports" class="btn btn-ghost" style="font-size:13px; padding:8px 14px;">View All →</a>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Location</th>
+          <th>Reporter</th>
+          <th>Risk</th>
+          <th>Status</th>
+          <th>Date</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in recent_reports %}
+        <tr>
+          <td style="color:var(--muted);">{{ r.id }}</td>
+          <td style="font-weight:500; max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ r.location }}</td>
+          <td style="color:var(--muted);">{{ r.reporter_name or 'Anonymous' }}</td>
+          <td>
+            {% if r.risk_level %}
+            <span class="badge badge-{{ 'high' if 'High' in r.risk_level else 'medium' if 'Medium' in r.risk_level else 'low' }}">{{ r.risk_level }}</span>
+            {% else %}<span style="color:var(--muted);">—</span>{% endif %}
+          </td>
+          <td><span class="badge badge-{{ r.status.lower() }}">{{ r.status }}</span></td>
+          <td style="color:var(--muted); font-size:12px;">{{ r.created_at[:10] }}</td>
+          <td>
+            <a href="/authority/reports" class="btn btn-ghost" style="padding:5px 10px; font-size:12px;">Review</a>
+          </td>
+        </tr>
+        {% endfor %}
+        {% if not recent_reports %}
+        <tr><td colspan="7" style="text-align:center; color:var(--muted); padding:40px;">No reports yet.</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

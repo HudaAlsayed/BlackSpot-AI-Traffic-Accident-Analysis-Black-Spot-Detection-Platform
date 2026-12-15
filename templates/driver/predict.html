@@ -1,0 +1,284 @@
+﻿{% extends "base.html" %}
+{% block title %}AI Prediction — BlackSpot AI{% endblock %}
+{% block logo_color %}var(--accent-teal){% endblock %}
+{% block logo_char %}D{% endblock %}
+{% block role_label %}Driver Portal{% endblock %}
+{% block nav_active_bg %}rgba(46,196,182,.12){% endblock %}
+{% block nav_active_color %}var(--accent-teal){% endblock %}
+{% block avatar_bg %}var(--accent-teal){% endblock %}
+{% block avatar_letter %}{{ session.user_name[0].upper() }}{% endblock %}
+{% block user_display %}{{ session.user_name }}{% endblock %}
+{% block user_role_display %}Driver{% endblock %}
+{% block logout_url %}/driver/logout{% endblock %}
+
+{% block nav_items %}
+<a href="/driver/dashboard" class="nav-item"><span class="nav-icon">🏠</span> Dashboard</a>
+<a href="/driver/predict" class="nav-item active"><span class="nav-icon">🤖</span> AI Prediction</a>
+<a href="/driver/map" class="nav-item"><span class="nav-icon">🗺️</span> Blackspot Map</a>
+<a href="/driver/report" class="nav-item"><span class="nav-icon">📋</span> Submit Report</a>
+{% endblock %}
+
+{% block extra_head %}
+<style>
+.predict-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+@media (max-width: 900px) { .predict-grid { grid-template-columns: 1fr; } }
+
+.form-section-title {
+  font-family: 'Syne', sans-serif; font-size: 14px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 1px; color: var(--muted);
+  margin-bottom: 16px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
+}
+.field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 600px) { .field-grid { grid-template-columns: 1fr; } }
+.help-tip {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 17px; height: 17px; margin-left: 6px; border-radius: 50%;
+  border: 1px solid rgba(46,196,182,.45); color: var(--accent-teal);
+  font-size: 11px; font-weight: 700; cursor: help; position: relative;
+  vertical-align: middle; background: rgba(46,196,182,.08);
+}
+.help-tip-text {
+  position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%);
+  width: 220px; padding: 9px 11px; border-radius: 8px;
+  background: #10182c; border: 1px solid var(--border); color: var(--text);
+  box-shadow: 0 10px 30px rgba(0,0,0,.35); font-size: 12px; line-height: 1.45;
+  font-weight: 400; opacity: 0; pointer-events: none; transition: opacity .15s;
+  z-index: 20; text-transform: none; letter-spacing: 0;
+}
+.help-tip:hover .help-tip-text, .help-tip:focus .help-tip-text { opacity: 1; }
+@media (max-width: 600px) { .help-tip-text { left: auto; right: -8px; transform: none; width: 210px; } }
+
+.toggle-group { display: flex; gap: 8px; flex-wrap: wrap; }
+.toggle-btn {
+  padding: 8px 16px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--muted); font-size: 13px;
+  cursor: pointer; transition: all .15s; font-family: inherit;
+}
+.toggle-btn.active { background: rgba(46,196,182,.15); border-color: rgba(46,196,182,.4); color: var(--accent-teal); }
+
+/* Result card */
+.result-card {
+  border-radius: 20px; padding: 28px; margin-top: 24px;
+  border: 2px solid;
+  animation: slideIn .4s ease;
+}
+@keyframes slideIn { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+
+.result-high { background: rgba(230,57,70,.08); border-color: rgba(230,57,70,.4); }
+.result-medium { background: rgba(244,162,97,.08); border-color: rgba(244,162,97,.4); }
+.result-low { background: rgba(46,196,182,.08); border-color: rgba(46,196,182,.4); }
+
+.risk-badge-big {
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 10px 22px; border-radius: 100px; font-family: 'Syne', sans-serif;
+  font-size: 22px; font-weight: 800; margin-bottom: 24px;
+}
+.badge-big-high { background: rgba(230,57,70,.2); color: #ff6b78; }
+.badge-big-medium { background: rgba(244,162,97,.2); color: var(--accent-amber); }
+.badge-big-low { background: rgba(46,196,182,.2); color: var(--accent-teal); }
+
+.result-section { margin-bottom: 20px; }
+.result-section h4 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-bottom: 10px; }
+.explain-item, .rec-item {
+  display: flex; align-items: flex-start; gap: 10px;
+  background: rgba(255,255,255,.04); border-radius: 10px; padding: 10px 14px;
+  font-size: 14px; margin-bottom: 6px; line-height: 1.5;
+}
+.confidence-list { display: grid; gap: 8px; margin-bottom: 20px; max-width: 420px; }
+.confidence-row {
+  display: grid; grid-template-columns: 110px 1fr 48px; gap: 10px; align-items: center;
+  font-size: 13px; color: var(--muted);
+}
+.confidence-bar { height: 8px; border-radius: 100px; background: rgba(255,255,255,.08); overflow: hidden; }
+.confidence-fill { height: 100%; border-radius: inherit; background: var(--accent-teal); }
+.confidence-fill.medium { background: var(--accent-amber); }
+.confidence-fill.high { background: #e63946; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>🤖 AI Risk Prediction</h2>
+  <p>Enter current road and weather conditions to get your XGBoost risk assessment.</p>
+</div>
+
+<form method="POST">
+  <div class="predict-grid">
+    <!-- Left: Weather & Environment -->
+    <div class="card">
+      <div class="form-section-title">🌤 Weather Conditions</div>
+      <div class="field-grid">
+        <div class="form-group">
+          <label class="form-label">Visibility (miles)<span class="help-tip" tabindex="0">?<span class="help-tip-text">How far the driver can see clearly. Higher visibility means clearer road conditions.</span></span></label>
+          <input type="number" name="visibility" class="form-control" value="8" min="0" max="20" step="0.1">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Precipitation (inches)<span class="help-tip" tabindex="0">?<span class="help-tip-text">Amount of rain or snow. Use 0 if there is no rain.</span></span></label>
+          <input type="number" name="precipitation" class="form-control" value="0" min="0" max="5" step="0.01">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Temperature (°F)</label>
+          <input type="number" name="temperature" class="form-control" value="70" min="-20" max="120">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Humidity (%)</label>
+          <input type="number" name="humidity" class="form-control" value="50" min="0" max="100">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Pressure (in)<span class="help-tip" tabindex="0">?<span class="help-tip-text">Atmosphetic pressure. Normal value is around 30. Use 30 if unknown.</span></span></label>
+          <input type="number" name="pressure" class="form-control" value="30" min="27" max="33" step="0.1">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Wind Speed (mph)</label>
+          <input type="number" name="wind_speed" class="form-control" value="5" min="0" max="100">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Weather Severity<span class="help-tip" tabindex="0">?<span class="help-tip-text">How risky the weather is. 0 means normal weather, higher values mean more severe conditions.</span></span></label>
+          <input type="number" name="weather_severity" class="form-control" value="1.5" min="0" max="10" step="0.1">
+        </div>
+      </div>
+
+      <div class="form-section-title" style="margin-top:24px;">⏰ Time</div>
+      <div class="field-grid">
+        <div class="form-group">
+          <label class="form-label">Hour (0–23)</label>
+          <input type="number" name="hour" class="form-control" value="12" min="0" max="23">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Month (1–12)</label>
+          <input type="number" name="month" class="form-control" value="6" min="1" max="12">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Day of Week (0=Mon)</label>
+          <select name="day_of_week" class="form-control">
+            <option value="0">Monday</option>
+            <option value="1">Tuesday</option>
+            <option value="2" selected>Wednesday</option>
+            <option value="3">Thursday</option>
+            <option value="4">Friday</option>
+            <option value="5">Saturday</option>
+            <option value="6">Sunday</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Night Driving<span class="help-tip" tabindex="0">?<span class="help-tip-text">Select 1 if the trip is at night, otherwise select 0.</span></span></label>
+          <select name="is_night" class="form-control">
+            <option value="0">No — Daytime</option>
+            <option value="1">Yes — Nighttime</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Road Conditions -->
+    <div class="card">
+      <div class="form-section-title">🛣 Road Conditions</div>
+      <div class="field-grid">
+        <div class="form-group">
+          <label class="form-label">Accident Distance (mi)</label>
+          <input type="number" name="distance" class="form-control" value="0.2" min="0" max="50" step="0.1">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Road Complexity (1–5)<span class="help-tip" tabindex="0">?<span class="help-tip-text">How complex the road area is based on junctions, crossings, stops, and traffic signals.</span></span></label>
+          <input type="number" name="road_complexity" class="form-control" value="2" min="1" max="5">
+        </div>
+      </div>
+
+      <div class="form-section-title" style="margin-top:24px;">🚦 Road Features</div>
+      <div style="display:flex; flex-direction:column; gap:14px;">
+        <div class="form-group">
+          <label class="form-label">Junction Present?</label>
+          <select name="junction" class="form-control">
+            <option value="0">No Junction</option>
+            <option value="1">Yes — Junction ahead</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Traffic Signal?</label>
+          <select name="traffic_signal" class="form-control">
+            <option value="0">No</option>
+            <option value="1">Yes</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Pedestrian Crossing?</label>
+          <select name="crossing" class="form-control">
+            <option value="0">No</option>
+            <option value="1">Yes</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Stop Sign?</label>
+          <select name="stop" class="form-control">
+            <option value="0">No</option>
+            <option value="1">Yes</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Known Blackspot Area?<span class="help-tip" tabindex="0">?<span class="help-tip-text">Select 1 if the route/location is near a known accident blackspot, otherwise select 0.</span></span></label>
+          <select name="blackspot_area" class="form-control">
+            <option value="0">No</option>
+            <option value="1">Yes — Identified blackspot</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="margin-top:24px;">
+        <button type="submit" class="btn btn-teal" style="width:100%; padding:14px; font-size:16px; font-family:'Syne',sans-serif; font-weight:700; justify-content:center; border-radius:12px;">
+          🤖 Predict Risk Now
+        </button>
+      </div>
+    </div>
+  </div>
+</form>
+
+{% if result %}
+<div class="result-card result-{{ 'high' if 'High' in result.prediction else 'medium' if 'Medium' in result.prediction else 'low' }}">
+  <div>
+    <div class="risk-badge-big badge-big-{{ 'high' if 'High' in result.prediction else 'medium' if 'Medium' in result.prediction else 'low' }}">
+      {{ '⚠️' if 'High' in result.prediction else '⚡' if 'Medium' in result.prediction else '✅' }}
+      {{ result.prediction }}
+    </div>
+  </div>
+
+  {% if result.probabilities %}
+  <div class="result-section">
+    <h4>Confidence</h4>
+    <div class="confidence-list">
+      {% for label in ["Low Risk", "Medium Risk", "High Risk"] %}
+        {% set value = result.probabilities.get(label, 0) %}
+        <div class="confidence-row">
+          <span>{{ label }}</span>
+          <div class="confidence-bar">
+            <div class="confidence-fill {{ 'high' if 'High' in label else 'medium' if 'Medium' in label else 'low' }}" style="width: {{ value }}%;"></div>
+          </div>
+          <strong>{{ value }}%</strong>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <div style="display:grid; grid-template-columns: 1fr 1fr; gap:24px;">
+    <div class="result-section">
+      <h4>🔍 Why this prediction?</h4>
+      {% for e in result.explanations %}
+      <div class="explain-item">
+        <span>•</span>
+        <span>{{ e }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="result-section">
+      <h4>💡 Recommendations</h4>
+      {% for r in result.recommendations %}
+      <div class="rec-item">
+        <span>→</span>
+        <span>{{ r }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

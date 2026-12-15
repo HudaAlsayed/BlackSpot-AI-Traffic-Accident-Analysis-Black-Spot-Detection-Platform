@@ -1,0 +1,137 @@
+﻿{% extends "base.html" %}
+{% block title %}Blackspot Map — BlackSpot AI{% endblock %}
+{% block logo_color %}var(--accent-teal){% endblock %}
+{% block logo_char %}D{% endblock %}
+{% block role_label %}Driver Portal{% endblock %}
+{% block nav_active_bg %}rgba(46,196,182,.12){% endblock %}
+{% block nav_active_color %}var(--accent-teal){% endblock %}
+{% block avatar_bg %}var(--accent-teal){% endblock %}
+{% block avatar_letter %}{{ session.user_name[0].upper() }}{% endblock %}
+{% block user_display %}{{ session.user_name }}{% endblock %}
+{% block user_role_display %}Driver{% endblock %}
+{% block logout_url %}/driver/logout{% endblock %}
+
+{% block nav_items %}
+<a href="/driver/dashboard" class="nav-item"><span class="nav-icon">🏠</span> Dashboard</a>
+<a href="/driver/predict" class="nav-item"><span class="nav-icon">🤖</span> AI Prediction</a>
+<a href="/driver/map" class="nav-item active"><span class="nav-icon">🗺️</span> Blackspot Map</a>
+<a href="/driver/report" class="nav-item"><span class="nav-icon">📋</span> Submit Report</a>
+{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  #driver-blackspot-map { width: 100%; height: 560px; background: var(--surface); }
+  .map-missing { height: 360px; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 14px; }
+  .blackspot-summary-scroll { max-height: 560px; overflow-y: auto; }
+  .legend { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .legend-item { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 8px; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+  .risk-pill { font-size: 10px; padding: 4px 8px; border-radius: 999px; font-weight: 700; }
+  .risk-high { color: #ffd7dc; background: rgba(230,57,70,.18); border: 1px solid rgba(230,57,70,.35); }
+  .risk-medium { color: #ffe4bb; background: rgba(244,162,97,.18); border: 1px solid rgba(244,162,97,.35); }
+  .risk-low { color: #c9fff8; background: rgba(46,196,182,.18); border: 1px solid rgba(46,196,182,.35); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>🗺️ Accident Blackspot Map</h2>
+  <p>DBSCAN-identified high-risk zones. Drive with extra caution in marked areas.</p>
+</div>
+
+<div style="display:grid; grid-template-columns: 1fr 280px; gap:20px; align-items:start;">
+  <div class="card" style="padding:0; overflow:hidden;">
+    {% if blackspots %}
+    <div id="driver-blackspot-map"></div>
+    {% else %}
+    <div class="map-missing">Blackspot data has not been generated yet.</div>
+    {% endif %}
+  </div>
+
+  <div>
+    <div class="legend card" style="margin-bottom:16px;">
+      <div style="font-family:'Syne',sans-serif; font-size:14px; font-weight:700; margin-bottom:14px;">Risk Legend</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#e63946;"></div><span>High Risk Zone</span></div>
+      <div class="legend-item"><div class="legend-dot" style="background:#f4a261;"></div><span>Medium Risk Zone</span></div>
+      <div class="legend-item"><div class="legend-dot" style="background:#2ec4b6;"></div><span>Low Risk Zone</span></div>
+    </div>
+
+    <div class="card blackspot-summary-scroll">
+      <div style="font-family:'Syne',sans-serif; font-size:14px; font-weight:700; margin-bottom:14px;">Blackspot Summary</div>
+      {% for spot in blackspots %}
+      <div style="padding:10px; background:var(--surface); border-radius:10px; margin-bottom:8px;" id="spot-{{ spot.id }}">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+          <span style="font-size:13px; font-weight:500;">Cluster {{ spot.cluster_id }}</span>
+          <span class="risk-pill risk-{{ 'high' if 'High' in spot.risk_level else 'medium' if 'Medium' in spot.risk_level else 'low' }}">{{ spot.risk_level }}</span>
+        </div>
+        <div style="font-size:12px; color:var(--muted);">{{ spot.accident_count }} recorded incidents</div>
+      </div>
+      {% endfor %}
+      {% if not blackspots %}
+      <div style="font-size:13px; color:var(--muted);">Blackspot data has not been generated yet.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if blackspots %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const blackspots = {{ blackspots | tojson }};
+const riskColors = {
+  "High Risk": "#e63946",
+  "Medium Risk": "#f4a261",
+  "Low Risk": "#2ec4b6"
+};
+
+const map = L.map("driver-blackspot-map", { zoomControl: true });
+
+L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+  attribution: "&copy; OpenStreetMap &copy; CARTO",
+  maxZoom: 19
+}).addTo(map);
+
+const bounds = [];
+
+blackspots.forEach(spot => {
+  const color = riskColors[spot.risk_level] || "#7a8299";
+  const latlng = [spot.latitude, spot.longitude];
+  const severity = Number(spot.severity || 1);
+  const accidentCount = Number(spot.accident_count || 0);
+  const radius = Math.max(450, Math.min(3000, (severity * 350) + (accidentCount * 4)));
+
+  L.circle(latlng, {
+    color: color,
+    fillColor: color,
+    fillOpacity: 0.16,
+    weight: 2,
+    radius: radius
+  }).addTo(map);
+
+  L.circleMarker(latlng, {
+    radius: 8,
+    color: color,
+    fillColor: color,
+    fillOpacity: 0.95,
+    weight: 2
+  }).addTo(map).bindPopup(`
+    <div style="font-family:'DM Sans',sans-serif; min-width:190px;">
+      <div style="font-weight:700; font-size:15px; margin-bottom:6px;">Cluster ${spot.cluster_id}</div>
+      <div style="color:${color}; font-weight:700; margin-bottom:8px;">${spot.risk_level}</div>
+      <div style="font-size:13px; color:#666;">Severity: ${severity.toFixed(2)}</div>
+      <div style="font-size:13px; color:#666;">Incidents: ${accidentCount}</div>
+    </div>
+  `);
+
+  bounds.push(latlng);
+});
+
+if (bounds.length) {
+  map.fitBounds(bounds, { padding: [35, 35] });
+}
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,235 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Authorities — Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root { --ink: #0a0e1a; --surface: #0f1628; --card: #161d35; --border: rgba(255,255,255,0.07); --accent: #e63946; --accent-amber: #f4a261; --accent-green: #57cc99; --text: #e8eaf0; --muted: #7a8299; --sidebar: 240px; }
+  body { font-family: 'DM Sans', sans-serif; background: var(--ink); color: var(--text); min-height: 100vh; }
+  .sidebar { position: fixed; top: 0; left: 0; bottom: 0; width: var(--sidebar); background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; z-index: 100; }
+  .sidebar-logo { padding: 24px 20px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); }
+  .logo-mark { width: 36px; height: 36px; background: var(--accent); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-family: 'Syne', sans-serif; font-weight: 800; font-size: 16px; color: #fff; }
+  .sidebar-brand { font-family: 'Syne', sans-serif; font-size: 16px; font-weight: 700; }
+  .sidebar-role { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+  .sidebar-nav { flex: 1; padding: 20px 12px; display: flex; flex-direction: column; gap: 4px; }
+  .nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; text-decoration: none; color: var(--muted); font-size: 14px; transition: all .15s; }
+  .nav-item:hover { background: rgba(255,255,255,.04); color: var(--text); }
+  .nav-item.active { background: rgba(230,57,70,.12); color: var(--accent); }
+  .nav-icon { font-size: 16px; width: 20px; text-align: center; }
+  .sidebar-footer { padding: 16px 12px; border-top: 1px solid var(--border); }
+  .logout-btn { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; text-decoration: none; color: var(--muted); font-size: 13px; }
+  .logout-btn:hover { color: var(--accent); }
+  .main { margin-left: var(--sidebar); min-height: 100vh; padding: 32px; }
+  .page-header { margin-bottom: 32px; }
+  .page-header h2 { font-family: 'Syne', sans-serif; font-size: 28px; font-weight: 800; }
+  .page-header p { color: var(--muted); font-size: 14px; margin-top: 4px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; margin-bottom: 24px; }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .form-group { display: flex; flex-direction: column; gap: 6px; }
+  .form-label { font-size: 13px; color: var(--muted); font-weight: 500; }
+  .form-control { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 11px 14px; color: var(--text); font-size: 14px; font-family: inherit; transition: border-color .2s; width: 100%; }
+  .form-control:focus { outline: none; border-color: rgba(230,57,70,.5); }
+  .password-wrap { position: relative; }
+  .password-wrap .form-control { padding-right: 44px; }
+  .toggle-password { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: transparent; border: 0; color: var(--muted); cursor: pointer; font-size: 15px; padding: 4px; }
+  .toggle-password:hover { color: var(--text); }
+  .password-help { font-size: 11px; color: var(--muted); line-height: 1.45; margin-top: 4px; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 11px 20px; border-radius: 10px; font-size: 14px; font-weight: 500; cursor: pointer; border: none; font-family: inherit; transition: all .2s; }
+  .btn-red { background: var(--accent); color: #fff; }
+  .btn-red:hover { filter: brightness(1.1); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; padding: 10px 14px; font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); border-bottom: 1px solid var(--border); }
+  td { padding: 12px 14px; border-bottom: 1px solid rgba(255,255,255,.04); }
+  tr:last-child td { border-bottom: none; }
+  .badge-status { display: inline-flex; padding: 3px 10px; border-radius: 100px; font-size: 11px; font-weight: 600; }
+  .badge-active { background: rgba(87,204,153,.15); color: var(--accent-green); }
+  .badge-inactive { background: rgba(122,130,153,.15); color: var(--muted); }
+  .badge-suspended { background: rgba(230,57,70,.15); color: var(--accent); }
+  .status-form { display: flex; gap: 8px; align-items: center; }
+  .status-form select { min-width: 110px; padding: 8px 10px; }
+  .btn-small { padding: 8px 12px; font-size: 12px; }
+  .flash { padding: 12px 16px; border-radius: 10px; margin-bottom: 20px; font-size: 14px; }
+  .flash-success { background: rgba(87,204,153,.15); border: 1px solid rgba(87,204,153,.3); color: var(--accent-green); }
+  .flash-error { background: rgba(230,57,70,.15); border: 1px solid rgba(230,57,70,.3); color: var(--accent); }
+  .form-control.is-invalid { border-color: rgba(230,57,70,.6); }
+  .field-err { font-size: 12px; color: var(--accent); margin-top: 5px; display: none; }
+</style>
+</head>
+<body>
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-mark">⚙</div>
+    <div><div class="sidebar-brand">BlackSpot AI</div><div class="sidebar-role">Admin</div></div>
+  </div>
+  <nav class="sidebar-nav">
+    <a href="/admin/dashboard" class="nav-item"><span class="nav-icon">🏠</span> Dashboard</a>
+    <a href="/admin/users" class="nav-item"><span class="nav-icon">👥</span> Users</a>
+    <a href="/admin/authorities" class="nav-item active"><span class="nav-icon">🛡️</span> Authorities</a>
+  </nav>
+  <div class="sidebar-footer">
+    <a href="/admin/logout" class="logout-btn"><span>🚪</span> Logout</a>
+  </div>
+</aside>
+
+<main class="main">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in messages %}
+      <div class="flash flash-{{ cat }}">{{ msg }}</div>
+    {% endfor %}
+  {% endwith %}
+
+  <div class="page-header">
+    <h2>🛡️ Authority Accounts</h2>
+    <p>Manage traffic police and civil defense access.</p>
+  </div>
+
+  <!-- Add authority form -->
+  <div class="card">
+    <div style="font-family:'Syne',sans-serif; font-size:16px; font-weight:700; margin-bottom:20px;">Add New Authority</div>
+    <form method="POST" id="authForm" novalidate>
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label">Full Name <span style="color:var(--accent)">*</span></label>
+          <input type="text" name="full_name" id="fullName" class="form-control" placeholder="First Second Third Last (4 words)" required>
+          <div class="field-err" id="fullNameErr">Full Name must contain exactly 4 words (first, second, third, last name).</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Military Number <span style="color:var(--accent)">*</span></label>
+          <input type="text" name="military_number" id="milNum" class="form-control"
+                 placeholder="5–6 digit number (e.g. 12346)" inputmode="numeric" maxlength="6" required>
+          <div class="form-hint" style="font-size:11px; color:var(--muted); margin-top:4px;">Numeric only · 5 to 6 digits · must be unique</div>
+          <div class="field-err" id="milNumErr">Must be numeric only and 5 to 6 digits.</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">National ID <span style="color:var(--accent)">*</span></label>
+          <input type="text" name="national_id" id="natId" class="form-control"
+                 placeholder="10-digit national ID" inputmode="numeric" maxlength="10" required>
+          <div class="form-hint" style="font-size:11px; color:var(--muted); margin-top:4px;">Numeric only · exactly 10 digits · must be unique</div>
+          <div class="field-err" id="natIdErr">Must be numeric only and exactly 10 digits.</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Department</label>
+          <input type="text" name="department" class="form-control" placeholder="Traffic Police - Amman">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Status</label>
+          <select name="status" class="form-control">
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+            <option value="suspended">Suspended</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Temporary Password <span style="color:var(--accent)">*</span></label>
+          <div class="password-wrap">
+            <input type="password" name="password" id="pwField" class="form-control" placeholder="Min. 8 characters" required>
+            <button type="button" class="toggle-password" data-target="pwField" aria-label="Show password">👁</button>
+          </div>
+          <div class="password-help">Password must be at least 8 characters and include an uppercase letter, a lowercase letter, a number, and a special character.</div>
+          <div class="field-err" id="pwErr">Password must be at least 8 characters and include an uppercase letter, a lowercase letter, a number, and a special character.</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Confirm Password <span style="color:var(--accent)">*</span></label>
+          <div class="password-wrap">
+            <input type="password" name="confirm_password" id="confirmField" class="form-control" placeholder="••••••••" required>
+            <button type="button" class="toggle-password" data-target="confirmField" aria-label="Show password">👁</button>
+          </div>
+          <div class="field-err" id="confirmErr">Passwords do not match.</div>
+        </div>
+      </div>
+      <div style="margin-top:16px;">
+        <button type="submit" class="btn btn-red">Create Authority Account</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Authority list -->
+  <div class="card">
+    <div style="font-family:'Syne',sans-serif; font-size:16px; font-weight:700; margin-bottom:20px;">Existing Authorities ({{ authorities|length }})</div>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr><th>#</th><th>Full Name</th><th>Mil. No.</th><th>National ID</th><th>Department</th><th>Status</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for a in authorities %}
+          <tr>
+            <td style="color:var(--muted);">{{ a.id }}</td>
+            <td style="font-weight:500;">{{ a.full_name }}</td>
+            <td style="font-family:monospace; color:var(--accent-amber);">{{ a.military_number }}</td>
+            <td style="font-family:monospace; color:var(--muted);">{{ a.national_id }}</td>
+            <td style="color:var(--muted);">{{ a.department or '—' }}</td>
+            <td><span class="badge-status badge-{{ a.status or 'active' }}">{{ (a.status or 'active').title() }}</span></td>
+            <td>
+              <form method="POST" action="/admin/authorities/{{ a.id }}/status" class="status-form">
+                <select name="status" class="form-control">
+                  <option value="active" {% if (a.status or 'active') == 'active' %}selected{% endif %}>Active</option>
+                  <option value="inactive" {% if a.status == 'inactive' %}selected{% endif %}>Inactive</option>
+                  <option value="suspended" {% if a.status == 'suspended' %}selected{% endif %}>Suspended</option>
+                </select>
+                <button type="submit" class="btn btn-red btn-small">Update</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<script>
+  function passwordMeetsRules(value) {
+    return value.length >= 8 && /[A-Z]/.test(value) && /[a-z]/.test(value) && /[0-9]/.test(value) && /[^A-Za-z0-9]/.test(value);
+  }
+
+  document.querySelectorAll('.toggle-password').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      const input = document.getElementById(this.dataset.target);
+      const showing = input.type === 'text';
+      input.type = showing ? 'password' : 'text';
+      this.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+    });
+  });
+
+  document.getElementById('milNum').addEventListener('input', function() {
+    this.value = this.value.replace(/\D/g, '').slice(0, 6);
+  });
+  document.getElementById('natId').addEventListener('input', function() {
+    this.value = this.value.replace(/\D/g, '').slice(0, 10);
+  });
+
+  document.getElementById('authForm').addEventListener('submit', function(e) {
+    let ok = true;
+
+    function validate(id, errId, condition) {
+      const f = document.getElementById(id);
+      const err = document.getElementById(errId);
+      if (!condition(f.value)) {
+        f.classList.add('is-invalid'); err.style.display = 'block'; ok = false;
+      } else {
+        f.classList.remove('is-invalid'); err.style.display = 'none';
+      }
+    }
+
+    validate('fullName',  'fullNameErr', v => v.trim().split(/\s+/).filter(w => w).length === 4);
+    validate('milNum',    'milNumErr',   v => /^\d{5,6}$/.test(v.trim()));
+    validate('natId',     'natIdErr',    v => /^\d{10}$/.test(v.trim()));
+    validate('pwField',   'pwErr',       v => passwordMeetsRules(v));
+
+    const pw   = document.getElementById('pwField').value;
+    const conf = document.getElementById('confirmField');
+    const confErr = document.getElementById('confirmErr');
+    if (conf.value !== pw || conf.value === '') {
+      conf.classList.add('is-invalid'); confErr.style.display = 'block'; ok = false;
+    } else {
+      conf.classList.remove('is-invalid'); confErr.style.display = 'none';
+    }
+
+    if (!ok) e.preventDefault();
+  });
+</script>
+</body>
+</html>

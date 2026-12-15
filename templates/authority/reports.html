@@ -1,0 +1,148 @@
+{% extends "authority/base_authority.html" %}
+{% block title %}Manage Reports{% endblock %}
+{% block nav_reports %}active{% endblock %}
+
+{% block extra_head %}
+<style>
+  .filter-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 24px; }
+  .filter-tab { padding: 8px 18px; border-radius: 100px; border: 1px solid var(--border); color: var(--muted); text-decoration: none; font-size: 13px; transition: all .2s; }
+  .filter-tab:hover { border-color: rgba(244,162,97,.3); color: var(--accent); }
+  .filter-tab.active { background: rgba(244,162,97,.15); border-color: rgba(244,162,97,.4); color: var(--accent); }
+  .filter-tab.export { background: rgba(46,196,182,.12); border-color: rgba(46,196,182,.35); color: var(--accent-teal); }
+  .filter-tab.export-csv { margin-left: auto; }
+
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 200; display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .modal-overlay.open { opacity: 1; pointer-events: all; }
+  .modal { background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 28px; width: 100%; max-width: 480px; }
+  .modal h3 { font-family: 'Syne', sans-serif; font-size: 20px; margin-bottom: 20px; }
+  .modal-btns { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>📋 Incident Reports</h2>
+  <p>Review, verify, and manage driver-submitted reports.</p>
+</div>
+
+<div class="filter-tabs">
+  <a href="/authority/reports?status=all" class="filter-tab {% if current_filter == 'all' %}active{% endif %}">All Reports</a>
+  <a href="/authority/reports?status=Pending" class="filter-tab {% if current_filter == 'Pending' %}active{% endif %}">🟠 Pending</a>
+  <a href="/authority/reports?status=Under Review" class="filter-tab {% if current_filter == 'Under Review' %}active{% endif %}">Under Review</a>
+  <a href="/authority/reports?status=Verified" class="filter-tab {% if current_filter == 'Verified' %}active{% endif %}">✅ Verified</a>
+  <a href="/authority/reports?status=Rejected" class="filter-tab {% if current_filter == 'Rejected' %}active{% endif %}">❌ Rejected</a>
+  <a href="/authority/reports?status=Resolved" class="filter-tab {% if current_filter == 'Resolved' %}active{% endif %}">Resolved</a>
+  <a href="/authority/reports/export" class="filter-tab export export-csv">Export CSV</a>
+  <a href="/authority/reports/export/pdf" class="filter-tab export">Export PDF</a>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Location</th>
+          <th>Description</th>
+          <th>Reporter</th>
+          <th>Risk Level</th>
+          <th>Status</th>
+          <th>Date</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in reports %}
+        <tr>
+          <td style="color:var(--muted);">{{ r.id }}</td>
+          <td style="font-weight:500; max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="{{ r.location }}">{{ r.location }}</td>
+          <td style="color:var(--muted); max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="{{ r.description }}">{{ r.description }}</td>
+          <td style="color:var(--muted);">{{ r.reporter_name or 'Anonymous' }}</td>
+          <td>
+            {% if r.risk_level and r.risk_level != 'Unknown' %}
+            <span class="badge badge-{{ 'high' if 'High' in r.risk_level else 'medium' if 'Medium' in r.risk_level else 'low' }}">{{ r.risk_level }}</span>
+            {% else %}<span style="color:var(--muted);">—</span>{% endif %}
+          </td>
+          <td>
+            {% set display_status = 'Resolved' if r.status == 'Handled' else r.status %}
+            <span class="badge badge-{{ display_status.lower().replace(' ', '-') }}">{{ display_status }}</span>
+          </td>
+          <td style="color:var(--muted); font-size:12px; white-space:nowrap;">{{ r.created_at[:10] }}</td>
+          <td>
+            <button class="btn btn-amber" style="padding:5px 10px; font-size:12px;" onclick="openModal({{ r.id }}, '{{ r.location|e }}', '{{ r.status }}')">
+              Update
+            </button>
+          </td>
+        </tr>
+        {% endfor %}
+        {% if not reports %}
+        <tr><td colspan="8" style="text-align:center; color:var(--muted); padding:40px;">No reports found.</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Update Modal -->
+<div class="modal-overlay" id="modalOverlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <h3>Update Report #<span id="modalId"></span></h3>
+    <div style="color:var(--muted); font-size:13px; margin-bottom:20px;" id="modalLoc"></div>
+
+    <div style="margin-bottom:14px;">
+      <label style="font-size:13px; color:var(--muted); display:block; margin-bottom:6px;">New Status</label>
+      <select class="form-control" id="modalStatus" style="width:100%;">
+        <option value="Pending">Pending</option>
+        <option value="Under Review">Under Review</option>
+        <option value="Verified">Verified</option>
+        <option value="Rejected">Rejected</option>
+        <option value="Resolved">Resolved</option>
+      </select>
+    </div>
+    <div>
+      <label style="font-size:13px; color:var(--muted); display:block; margin-bottom:6px;">Authority Note (optional)</label>
+      <textarea class="form-control" id="modalNote" rows="3" placeholder="Add notes for this report..." style="width:100%; resize:none;"></textarea>
+    </div>
+
+    <div class="modal-btns">
+      <button class="btn btn-amber" onclick="submitUpdate()">Save Update</button>
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentId = null;
+
+function openModal(id, location, status) {
+  currentId = id;
+  document.getElementById('modalId').textContent = id;
+  document.getElementById('modalLoc').textContent = '📍 ' + location;
+  document.getElementById('modalStatus').value = status === 'Handled' ? 'Resolved' : status;
+  document.getElementById('modalNote').value = '';
+  document.getElementById('modalOverlay').classList.add('open');
+}
+
+function closeModal() {
+  document.getElementById('modalOverlay').classList.remove('open');
+  currentId = null;
+}
+
+function submitUpdate() {
+  if (!currentId) return;
+  const status = document.getElementById('modalStatus').value;
+  const note = document.getElementById('modalNote').value;
+
+  fetch(`/authority/reports/${currentId}/update`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: `status=${encodeURIComponent(status)}&note=${encodeURIComponent(note)}`
+  }).then(r => r.json()).then(data => {
+    if (data.success) { closeModal(); location.reload(); }
+  });
+}
+</script>
+{% endblock %}

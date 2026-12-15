@@ -1,0 +1,257 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BlackSpot AI — Jordan Road Safety System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --ink: #0a0e1a;
+    --surface: #0f1628;
+    --card: #161d35;
+    --border: rgba(255,255,255,0.07);
+    --accent-red: #e63946;
+    --accent-amber: #f4a261;
+    --accent-teal: #2ec4b6;
+    --accent-blue: #4361ee;
+    --text: #e8eaf0;
+    --muted: #7a8299;
+  }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--ink);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── Animated background ── */
+  .bg-grid {
+    position: fixed; inset: 0; z-index: 0;
+    background-image:
+      linear-gradient(rgba(67,97,238,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(67,97,238,0.04) 1px, transparent 1px);
+    background-size: 60px 60px;
+  }
+
+  .bg-glow {
+    position: fixed; z-index: 0;
+    border-radius: 50%;
+    filter: blur(120px);
+    opacity: 0.3;
+    animation: drift 12s ease-in-out infinite alternate;
+  }
+  .bg-glow.g1 { width: 600px; height: 600px; top: -200px; left: -200px; background: var(--accent-blue); }
+  .bg-glow.g2 { width: 400px; height: 400px; bottom: -100px; right: -100px; background: var(--accent-red); animation-delay: -6s; }
+
+  @keyframes drift { from { transform: translate(0,0); } to { transform: translate(40px, 30px); } }
+
+  /* ── Layout ── */
+  .wrapper { position: relative; z-index: 1; max-width: 1100px; margin: 0 auto; padding: 0 24px; }
+
+  /* ── Header ── */
+  header {
+    padding: 32px 0;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .logo-mark {
+    width: 44px; height: 44px; background: var(--accent-red);
+    border-radius: 12px; display: flex; align-items: center; justify-content: center;
+    font-family: 'Syne', sans-serif; font-weight: 800; font-size: 20px;
+  }
+  .logo-text { font-family: 'Syne', sans-serif; font-size: 22px; font-weight: 700; }
+  .logo-text span { color: var(--accent-red); }
+
+  /* ── Hero ── */
+  .hero { padding: 80px 0 60px; text-align: center; }
+  .hero-badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: rgba(67,97,238,0.15); border: 1px solid rgba(67,97,238,0.3);
+    padding: 6px 16px; border-radius: 100px; font-size: 13px; color: #a0b4ff;
+    margin-bottom: 32px;
+  }
+  .hero-badge::before { content: ''; width: 6px; height: 6px; background: var(--accent-blue); border-radius: 50%; animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100% { opacity:1; transform:scale(1); } 50% { opacity:.5; transform:scale(1.5); } }
+
+  h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: clamp(42px, 7vw, 80px);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -2px;
+    margin-bottom: 24px;
+  }
+  h1 em { font-style: normal; color: var(--accent-red); }
+
+  .hero-sub {
+    max-width: 560px; margin: 0 auto 60px;
+    font-size: 18px; line-height: 1.7; color: var(--muted);
+  }
+
+  /* ── Role cards ── */
+  .roles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; padding-bottom: 100px; }
+
+  @media (max-width: 700px) { .roles { grid-template-columns: 1fr; } }
+
+  .role-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 36px 28px;
+    cursor: pointer;
+    text-decoration: none;
+    color: var(--text);
+    display: flex; flex-direction: column; gap: 16px;
+    transition: transform .25s, border-color .25s, box-shadow .25s;
+    position: relative; overflow: hidden;
+  }
+  .role-card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 3px;
+    border-radius: 20px 20px 0 0;
+    transition: opacity .25s;
+    opacity: 0;
+  }
+  .role-card:hover { transform: translateY(-6px); box-shadow: 0 20px 60px rgba(0,0,0,.4); }
+  .role-card:hover::before { opacity: 1; }
+
+  .card-driver::before { background: var(--accent-teal); }
+  .card-driver:hover { border-color: rgba(46,196,182,0.3); }
+  .card-authority::before { background: var(--accent-amber); }
+  .card-authority:hover { border-color: rgba(244,162,97,0.3); }
+  .card-admin::before { background: var(--accent-red); }
+  .card-admin:hover { border-color: rgba(230,57,70,0.3); }
+
+  .role-icon {
+    width: 52px; height: 52px; border-radius: 14px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 24px;
+  }
+  .icon-driver { background: rgba(46,196,182,.15); }
+  .icon-authority { background: rgba(244,162,97,.15); }
+  .icon-admin { background: rgba(230,57,70,.15); }
+
+  .role-label { font-size: 12px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted); }
+  .role-title { font-family: 'Syne', sans-serif; font-size: 26px; font-weight: 700; }
+  .role-desc { font-size: 14px; color: var(--muted); line-height: 1.6; }
+
+  .role-actions { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+  .btn {
+    display: block; text-align: center; text-decoration: none;
+    padding: 12px 20px; border-radius: 10px; font-size: 14px; font-weight: 500;
+    transition: all .2s;
+  }
+  .btn-primary { background: var(--accent-teal); color: #0a0e1a; }
+  .btn-primary:hover { filter: brightness(1.1); }
+  .btn-amber { background: var(--accent-amber); color: #0a0e1a; }
+  .btn-amber:hover { filter: brightness(1.1); }
+  .btn-red { background: var(--accent-red); color: #fff; }
+  .btn-red:hover { filter: brightness(1.1); }
+  .btn-ghost {
+    border: 1px solid var(--border); color: var(--muted); background: transparent;
+  }
+  .btn-ghost:hover { border-color: rgba(255,255,255,0.2); color: var(--text); }
+
+  /* ── Features row ── */
+  .features { display: grid; grid-template-columns: repeat(3,1fr); gap: 16px; margin-bottom: 80px; }
+  @media (max-width: 600px) { .features { grid-template-columns: 1fr; } }
+  .feature-item { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; display: flex; gap: 14px; align-items: flex-start; }
+  .feature-icon { font-size: 22px; flex-shrink: 0; margin-top: 2px; }
+  .feature-text h4 { font-family: 'Syne', sans-serif; font-size: 15px; margin-bottom: 4px; }
+  .feature-text p { font-size: 13px; color: var(--muted); line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="bg-grid"></div>
+<div class="bg-glow g1"></div>
+<div class="bg-glow g2"></div>
+
+<div class="wrapper">
+  <header>
+    <div class="logo-mark">B</div>
+    <div class="logo-text">BlackSpot<span> AI</span></div>
+  </header>
+
+  <section class="hero">
+    <div class="hero-badge">AI-Powered Road Safety · Jordan</div>
+    <h1>Predict.<br>Prevent. <em>Protect.</em></h1>
+    <p class="hero-sub">An intelligent road safety platform using XGBoost AI to predict accident risk, identify blackspots, and coordinate emergency response in real time.</p>
+  </section>
+
+  <div class="roles">
+    <!-- Driver -->
+    <div class="role-card card-driver">
+      <div class="role-icon icon-driver">🚗</div>
+      <div>
+        <div class="role-label">Public User</div>
+        <div class="role-title">Driver</div>
+      </div>
+      <p class="role-desc">Get AI risk predictions, view blackspot maps, and submit incident reports to keep Jordan's roads safer.</p>
+      <div class="role-actions">
+        <a href="/driver/login" class="btn btn-primary">Login as Driver</a>
+        <a href="/driver/guest" class="btn btn-ghost">Join in without sign in</a>
+        <a href="/driver/register" class="btn btn-ghost">Create Account</a>
+      </div>
+    </div>
+
+    <!-- Authority -->
+    <div class="role-card card-authority">
+      <div class="role-icon icon-authority">🛡️</div>
+      <div>
+        <div class="role-label">Traffic Police</div>
+        <div class="role-title">Authority</div>
+      </div>
+      <p class="role-desc">Review pending reports, verify incidents, monitor AI risk analysis, and coordinate field response teams.</p>
+      <div class="role-actions">
+        <a href="/authority/login" class="btn btn-amber">Login as Authority</a>
+      </div>
+    </div>
+
+    <!-- Admin -->
+    <div class="role-card card-admin">
+      <div class="role-icon icon-admin">⚙️</div>
+      <div>
+        <div class="role-label">System</div>
+        <div class="role-title">Admin</div>
+      </div>
+      <p class="role-desc">Manage users, authority accounts, datasets, and system logs. Run ML pipeline updates and monitor platform health.</p>
+      <div class="role-actions">
+        <a href="/admin/login" class="btn btn-red">Login as Admin</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="features">
+    <div class="feature-item">
+      <span class="feature-icon">🤖</span>
+      <div class="feature-text"><h4>XGBoost Prediction</h4><p>21-feature ML model trained on real accident data predicts Low / Medium / High risk.</p></div>
+    </div>
+    <div class="feature-item">
+      <span class="feature-icon">🗺️</span>
+      <div class="feature-text"><h4>DBSCAN Blackspots</h4><p>Density-based clustering identifies dangerous road segments across Jordan.</p></div>
+    </div>
+    <div class="feature-item">
+      <span class="feature-icon">💡</span>
+      <div class="feature-text"><h4>AI Explanations</h4><p>Every prediction comes with human-readable explanations and safety recommendations.</p></div>
+    </div>
+    <div class="feature-item">
+      <span class="feature-icon">📋</span>
+      <div class="feature-text"><h4>Incident Reporting</h4><p>Drivers submit reports; authorities verify and track through a full status workflow.</p></div>
+    </div>
+    <div class="feature-item">
+      <span class="feature-icon">📊</span>
+      <div class="feature-text"><h4>Analytics Dashboard</h4><p>Real-time charts and statistics for authorities to make data-driven decisions.</p></div>
+    </div>
+    <div class="feature-item">
+      <span class="feature-icon">🔐</span>
+      <div class="feature-text"><h4>Role-Based Access</h4><p>Secure, separate portals for Drivers, Traffic Police, and System Administrators.</p></div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

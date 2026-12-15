@@ -1,0 +1,112 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{% block title %}Authority Dashboard — BlackSpot AI{% endblock %}</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --ink: #0a0e1a; --surface: #0f1628; --card: #161d35;
+    --border: rgba(255,255,255,0.07);
+    --accent: #f4a261; --accent-red: #e63946; --accent-teal: #2ec4b6;
+    --accent-blue: #4361ee; --accent-green: #57cc99;
+    --text: #e8eaf0; --muted: #7a8299; --sidebar: 240px;
+  }
+  body { font-family: 'DM Sans', sans-serif; background: var(--ink); color: var(--text); min-height: 100vh; }
+  .sidebar { position: fixed; top: 0; left: 0; bottom: 0; width: var(--sidebar); background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; z-index: 100; }
+  .sidebar-logo { padding: 24px 20px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); }
+  .logo-mark { width: 36px; height: 36px; background: var(--accent); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-family: 'Syne', sans-serif; font-weight: 800; font-size: 16px; color: #0a0e1a; }
+  .sidebar-brand { font-family: 'Syne', sans-serif; font-size: 16px; font-weight: 700; }
+  .sidebar-role { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+  .sidebar-nav { flex: 1; padding: 20px 12px; display: flex; flex-direction: column; gap: 4px; }
+  .nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; text-decoration: none; color: var(--muted); font-size: 14px; font-weight: 500; transition: background .15s, color .15s; }
+  .nav-item:hover { background: rgba(255,255,255,.04); color: var(--text); }
+  .nav-item.active { background: rgba(244,162,97,.12); color: var(--accent); }
+  .nav-icon { font-size: 16px; width: 20px; text-align: center; }
+  .sidebar-footer { padding: 16px 12px; border-top: 1px solid var(--border); }
+  .user-chip { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,.03); margin-bottom: 8px; }
+  .user-avatar { width: 32px; height: 32px; border-radius: 8px; background: var(--accent); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; color: #0a0e1a; }
+  .user-name { font-size: 13px; font-weight: 500; }
+  .user-role { font-size: 11px; color: var(--muted); }
+  .logout-btn { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; text-decoration: none; color: var(--muted); font-size: 13px; transition: all .15s; }
+  .logout-btn:hover { background: rgba(230,57,70,.1); color: var(--accent-red); }
+  .main { margin-left: var(--sidebar); min-height: 100vh; padding: 32px; }
+  .page-header { margin-bottom: 32px; }
+  .page-header h2 { font-family: 'Syne', sans-serif; font-size: 28px; font-weight: 800; letter-spacing: -0.5px; }
+  .page-header p { color: var(--muted); font-size: 14px; margin-top: 4px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; }
+  .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px,1fr)); gap: 16px; margin-bottom: 28px; }
+  .stat-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 8px; }
+  .stat-num { font-family: 'Syne', sans-serif; font-size: 36px; font-weight: 800; }
+  .stat-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .8px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; padding: 10px 14px; font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); border-bottom: 1px solid var(--border); }
+  td { padding: 12px 14px; border-bottom: 1px solid rgba(255,255,255,.04); vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255,255,255,.02); }
+  .badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 100px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; }
+  .badge-pending { background: rgba(244,162,97,.15); color: var(--accent); }
+  .badge-verified { background: rgba(87,204,153,.15); color: var(--accent-green); }
+  .badge-rejected { background: rgba(230,57,70,.15); color: var(--accent-red); }
+  .badge-handled { background: rgba(67,97,238,.15); color: #a0b4ff; }
+  .badge-high { background: rgba(230,57,70,.15); color: var(--accent-red); }
+  .badge-medium { background: rgba(244,162,97,.15); color: var(--accent); }
+  .badge-low { background: rgba(46,196,182,.15); color: var(--accent-teal); }
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer; border: none; text-decoration: none; transition: all .2s; font-family: inherit; }
+  .btn-amber { background: var(--accent); color: #0a0e1a; }
+  .btn-amber:hover { filter: brightness(1.1); }
+  .btn-red { background: var(--accent-red); color: #fff; }
+  .btn-red:hover { filter: brightness(1.1); }
+  .btn-green { background: var(--accent-green); color: #0a0e1a; }
+  .btn-green:hover { filter: brightness(1.1); }
+  .btn-ghost { background: rgba(255,255,255,.06); color: var(--text); border: 1px solid var(--border); }
+  .btn-ghost:hover { background: rgba(255,255,255,.1); }
+  .form-control { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; color: var(--text); font-size: 13px; font-family: inherit; }
+  .form-control:focus { outline: none; border-color: rgba(244,162,97,.5); }
+  .flash { padding: 12px 16px; border-radius: 10px; margin-bottom: 20px; font-size: 14px; }
+  .flash-success { background: rgba(87,204,153,.15); border: 1px solid rgba(87,204,153,.3); color: var(--accent-green); }
+  .flash-error { background: rgba(230,57,70,.15); border: 1px solid rgba(230,57,70,.3); color: var(--accent-red); }
+</style>
+{% block extra_head %}{% endblock %}
+</head>
+<body>
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-mark">A</div>
+    <div>
+      <div class="sidebar-brand">BlackSpot AI</div>
+      <div class="sidebar-role">Authority</div>
+    </div>
+  </div>
+  <nav class="sidebar-nav">
+    <a href="/authority/dashboard" class="nav-item {% block nav_dash %}{% endblock %}"><span class="nav-icon">📊</span> Dashboard</a>
+    <a href="/authority/reports" class="nav-item {% block nav_reports %}{% endblock %}"><span class="nav-icon">📋</span> Reports</a>
+    <a href="/authority/blackspots" class="nav-item {% block nav_spots %}{% endblock %}"><span class="nav-icon">🗺️</span> Blackspots</a>
+    <a href="/authority/analytics" class="nav-item {% block nav_analytics %}{% endblock %}"><span class="nav-icon">📈</span> Analytics</a>
+    <a href="/authority/report" class="nav-item {% block nav_report %}{% endblock %}"><span class="nav-icon">📝</span> Submit Report</a>
+  </nav>
+  <div class="sidebar-footer">
+    <div class="user-chip">
+      <div class="user-avatar">{{ session.authority_name[0].upper() if session.authority_name else 'A' }}</div>
+      <div>
+        <div class="user-name">{{ session.authority_name }}</div>
+        <div class="user-role">Traffic Authority</div>
+      </div>
+    </div>
+    <a href="/authority/logout" class="logout-btn"><span>🚪</span> Logout</a>
+  </div>
+</aside>
+<main class="main">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+      <div class="flash flash-{{ category }}">{{ message }}</div>
+    {% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+{% block scripts %}{% endblock %}
+</body>
+</html>

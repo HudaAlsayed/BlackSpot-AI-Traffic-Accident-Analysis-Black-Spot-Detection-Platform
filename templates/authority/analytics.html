@@ -1,0 +1,132 @@
+{% extends "authority/base_authority.html" %}
+{% block title %}Analytics — Authority{% endblock %}
+{% block nav_analytics %}active{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>📈 Analytics Dashboard</h2>
+  <p>Statistical overview of road incidents, risk distribution, and monthly trends.</p>
+</div>
+
+<div style="display:grid; grid-template-columns: 1fr 1fr; gap:20px; margin-bottom:20px;">
+  <!-- Status breakdown -->
+  <div class="card">
+    <div style="font-family:'Syne',sans-serif; font-size:16px; font-weight:700; margin-bottom:20px;">Reports by Status</div>
+    <canvas id="statusChart" height="200"></canvas>
+  </div>
+
+  <!-- Risk level breakdown -->
+  <div class="card">
+    <div style="font-family:'Syne',sans-serif; font-size:16px; font-weight:700; margin-bottom:20px;">Reports by Risk Level</div>
+    <canvas id="riskChart" height="200"></canvas>
+  </div>
+</div>
+
+<!-- Monthly trend -->
+<div class="card" style="margin-bottom:20px;">
+  <div style="font-family:'Syne',sans-serif; font-size:16px; font-weight:700; margin-bottom:20px;">Monthly Report Trend</div>
+  <canvas id="monthlyChart" height="120"></canvas>
+</div>
+
+<!-- Summary table -->
+<div style="display:grid; grid-template-columns: 1fr 1fr; gap:20px;">
+  <div class="card">
+    <div style="font-family:'Syne',sans-serif; font-size:15px; font-weight:700; margin-bottom:14px;">Status Breakdown</div>
+    <table>
+      <thead><tr><th>Status</th><th>Count</th></tr></thead>
+      <tbody>
+        {% for r in by_status %}
+        <tr>
+          <td><span class="badge badge-{{ r.status.lower() }}">{{ r.status }}</span></td>
+          <td style="font-weight:600;">{{ r.cnt }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <div style="font-family:'Syne',sans-serif; font-size:15px; font-weight:700; margin-bottom:14px;">Risk Level Breakdown</div>
+    <table>
+      <thead><tr><th>Risk Level</th><th>Count</th></tr></thead>
+      <tbody>
+        {% for r in by_risk %}
+        <tr>
+          <td>
+            {% if r.risk_level %}
+            <span class="badge badge-{{ 'high' if 'High' in r.risk_level else 'medium' if 'Medium' in r.risk_level else 'low' }}">{{ r.risk_level }}</span>
+            {% else %}<span style="color:var(--muted);">Unknown</span>{% endif %}
+          </td>
+          <td style="font-weight:600;">{{ r.cnt }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const byStatus = {{ by_status | tojson }};
+const byRisk = {{ by_risk | tojson }};
+const monthly = {{ monthly | tojson }};
+
+const chartDefaults = {
+  plugins: { legend: { labels: { color: '#e8eaf0', font: { family: 'DM Sans' } } } }
+};
+
+// Status doughnut
+new Chart(document.getElementById('statusChart'), {
+  type: 'doughnut',
+  data: {
+    labels: byStatus.map(r => r.status),
+    datasets: [{ data: byStatus.map(r => r.cnt), backgroundColor: ['#f4a261','#57cc99','#e63946','#4361ee','#7a8299'], borderWidth: 0 }]
+  },
+  options: { ...chartDefaults, cutout: '65%' }
+});
+
+// Risk bar
+new Chart(document.getElementById('riskChart'), {
+  type: 'bar',
+  data: {
+    labels: byRisk.map(r => r.risk_level || 'Unknown'),
+    datasets: [{
+      data: byRisk.map(r => r.cnt),
+      backgroundColor: byRisk.map(r => r.risk_level === 'High Risk' ? 'rgba(230,57,70,.7)' : r.risk_level === 'Medium Risk' ? 'rgba(244,162,97,.7)' : r.risk_level === 'Low Risk' ? 'rgba(46,196,182,.7)' : 'rgba(120,130,150,.5)'),
+      borderRadius: 8, borderWidth: 0
+    }]
+  },
+  options: {
+    ...chartDefaults,
+    scales: { x: { ticks: { color: '#7a8299' }, grid: { display: false } }, y: { ticks: { color: '#7a8299' }, grid: { color: 'rgba(255,255,255,.05)' } } }
+  }
+});
+
+// Monthly line
+if (monthly.length > 0) {
+  new Chart(document.getElementById('monthlyChart'), {
+    type: 'line',
+    data: {
+      labels: monthly.map(r => r.month).reverse(),
+      datasets: [{
+        label: 'Reports',
+        data: monthly.map(r => r.cnt).reverse(),
+        borderColor: '#f4a261', backgroundColor: 'rgba(244,162,97,.1)',
+        tension: 0.4, fill: true, pointBackgroundColor: '#f4a261', pointRadius: 4
+      }]
+    },
+    options: {
+      ...chartDefaults,
+      scales: { x: { ticks: { color: '#7a8299' }, grid: { color: 'rgba(255,255,255,.05)' } }, y: { ticks: { color: '#7a8299' }, grid: { color: 'rgba(255,255,255,.05)' } } }
+    }
+  });
+} else {
+  document.getElementById('monthlyChart').parentElement.innerHTML += '<div style="color:var(--muted); text-align:center; padding:40px; font-size:14px;">No monthly data yet.</div>';
+}
+</script>
+{% endblock %}

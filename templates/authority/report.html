@@ -1,0 +1,219 @@
+﻿{% extends "authority/base_authority.html" %}
+{% block title %}Submit Report — BlackSpot AI{% endblock %}
+{% block nav_report %}active{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  #reportMap { height: 300px; border-radius: 12px; border: 1px solid var(--border); margin-bottom: 14px; overflow: hidden; background: var(--surface); }
+  .location-message { font-size: 12px; color: var(--muted); margin-top: 8px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>📋 Submit Incident Report</h2>
+  <p>File an on-ground incident report from the field.</p>
+</div>
+
+<div style="max-width:680px;">
+  <form method="POST" enctype="multipart/form-data" style="display:flex; flex-direction:column; gap:20px;">
+
+    <!-- Location -->
+    <div class="card">
+      <div style="font-family:'Syne',sans-serif; font-weight:700; font-size:15px; margin-bottom:16px;">📍 Location</div>
+      <div id="reportMap"></div>
+      <div style="display:flex; gap:10px; align-items:flex-end; margin-bottom:14px;">
+        <div class="form-group" style="flex:1;">
+          <label class="form-label">Street / Road Name *</label>
+          <input type="text" name="location" class="form-control" placeholder="e.g. King Abdullah II Street, near 7th Circle, Amman" required>
+        </div>
+        <button type="button" id="gpsBtn" class="btn btn-ghost" style="height:44px; white-space:nowrap; flex-shrink:0;">
+          📍 Use My Current Location
+        </button>
+      </div>
+      <div class="location-message" id="locationMessage">Click the map or drag the marker to set the accident location.</div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+        <div class="form-group">
+          <label class="form-label">Latitude</label>
+          <input type="number" name="latitude" id="latField" class="form-control" placeholder="31.9539" step="any">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Longitude</label>
+          <input type="number" name="longitude" id="lngField" class="form-control" placeholder="35.9106" step="any">
+        </div>
+      </div>
+    </div>
+
+    <!-- Incident Details -->
+    <div class="card">
+      <div style="font-family:'Syne',sans-serif; font-weight:700; font-size:15px; margin-bottom:16px;">⚠️ Incident Details</div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+        <div class="form-group">
+          <label class="form-label">Severity</label>
+          <select name="severity" class="form-control">
+            <option value="Low Risk">Low</option>
+            <option value="Medium Risk" selected>Medium</option>
+            <option value="High Risk">High</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Time of Accident</label>
+          <input type="datetime-local" name="accident_time" class="form-control">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Weather</label>
+          <select name="weather" class="form-control">
+            <option value="">— Select —</option>
+            <option value="Clear">Clear</option>
+            <option value="Rainy">Rainy</option>
+            <option value="Foggy">Foggy</option>
+            <option value="Snowy">Snowy</option>
+            <option value="Windy">Windy</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Road Condition</label>
+          <select name="road_condition" class="form-control">
+            <option value="">— Select —</option>
+            <option value="Dry">Dry</option>
+            <option value="Wet">Wet</option>
+            <option value="Icy">Icy</option>
+            <option value="Sandy">Sandy</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Road Infrastructure -->
+    <div class="card">
+      <div style="font-family:'Syne',sans-serif; font-weight:700; font-size:15px; margin-bottom:16px;">🛣️ Road Infrastructure</div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+        <div class="form-group">
+          <label class="form-label">Junction Type</label>
+          <select name="junction_type" class="form-control">
+            <option value="">— Select —</option>
+            <option value="Intersection">Intersection</option>
+            <option value="T-Junction">T-Junction</option>
+            <option value="Roundabout">Roundabout</option>
+            <option value="Straight">Straight Road</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Traffic Control</label>
+          <select name="traffic_control" class="form-control">
+            <option value="">— Select —</option>
+            <option value="Traffic Signal">Traffic Signal</option>
+            <option value="Stop Sign">Stop Sign</option>
+            <option value="None">None</option>
+            <option value="Police Directed">Police Directed</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Description -->
+    <div class="card">
+      <div style="font-family:'Syne',sans-serif; font-weight:700; font-size:15px; margin-bottom:16px;">📝 Incident Description</div>
+      <div class="form-group">
+        <label class="form-label">Describe what happened *</label>
+        <textarea name="description" class="form-control" rows="5"
+          placeholder="Describe the incident — road conditions, type of hazard, number of vehicles involved, injuries, etc."
+          required style="resize:vertical;"></textarea>
+      </div>
+    </div>
+
+    <!-- Photos -->
+    <div class="card">
+      <div style="font-family:'Syne',sans-serif; font-weight:700; font-size:15px; margin-bottom:16px;">📷 Photos</div>
+      <div class="form-group">
+        <label class="form-label">Attach photos (optional, max 5)</label>
+        <input type="file" name="photos" class="form-control" accept="image/*" multiple
+               style="padding:10px 14px; cursor:pointer;">
+        <div style="font-size:12px; color:var(--muted); margin-top:6px;">JPG, PNG, GIF or WebP · Each file max 10 MB</div>
+      </div>
+    </div>
+
+    <!-- Warning + submit -->
+    <div style="background:rgba(244,162,97,.08); border:1px solid rgba(244,162,97,.2); border-radius:12px; padding:14px; font-size:13px; color:var(--muted);">
+      ⚠️ <strong style="color:var(--accent);">Note:</strong> This report will be logged under your authority account and visible to all authority personnel.
+    </div>
+
+    <button type="submit" class="btn btn-amber" style="justify-content:center; padding:14px; font-size:15px; font-family:'Syne',sans-serif; font-weight:700; border-radius:12px;">
+      📤 Submit Report
+    </button>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+  const defaultLat = 31.9539;
+  const defaultLng = 35.9106;
+  const latField = document.getElementById('latField');
+  const lngField = document.getElementById('lngField');
+  const locationMessage = document.getElementById('locationMessage');
+
+  const reportMap = L.map('reportMap').setView([defaultLat, defaultLng], 12);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; OpenStreetMap &copy; CARTO',
+    maxZoom: 19
+  }).addTo(reportMap);
+
+  let reportMarker = null;
+
+  function setReportLocation(lat, lng, moveMap) {
+    latField.value = Number(lat).toFixed(6);
+    lngField.value = Number(lng).toFixed(6);
+    if (!reportMarker) {
+      reportMarker = L.marker([lat, lng], { draggable: true }).addTo(reportMap);
+      reportMarker.on('dragend', function(e) {
+        const pos = e.target.getLatLng();
+        setReportLocation(pos.lat, pos.lng, false);
+      });
+    } else {
+      reportMarker.setLatLng([lat, lng]);
+    }
+    if (moveMap) reportMap.setView([lat, lng], 15);
+  }
+
+  reportMap.on('click', function(e) {
+    setReportLocation(e.latlng.lat, e.latlng.lng, false);
+  });
+
+  function updateMarkerFromInputs() {
+    const lat = parseFloat(latField.value);
+    const lng = parseFloat(lngField.value);
+    if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
+      setReportLocation(lat, lng, true);
+    }
+  }
+
+  latField.addEventListener('change', updateMarkerFromInputs);
+  lngField.addEventListener('change', updateMarkerFromInputs);
+
+  document.getElementById('gpsBtn').addEventListener('click', function() {
+    if (!navigator.geolocation) {
+      locationMessage.textContent = 'Could not access your location. Please select the location on the map.';
+      return;
+    }
+    const btn = this;
+    btn.textContent = 'Locating…';
+    btn.disabled = true;
+    navigator.geolocation.getCurrentPosition(
+      function(pos) {
+        setReportLocation(pos.coords.latitude, pos.coords.longitude, true);
+        btn.textContent = '✓ Location set';
+        btn.disabled = false;
+        locationMessage.textContent = 'Location selected. You can drag the marker to adjust it.';
+      },
+      function(err) {
+        locationMessage.textContent = 'Could not access your location. Please select the location on the map.';
+        btn.textContent = '📍 Use My Current Location';
+        btn.disabled = false;
+      }
+    );
+  });
+</script>
+{% endblock %}

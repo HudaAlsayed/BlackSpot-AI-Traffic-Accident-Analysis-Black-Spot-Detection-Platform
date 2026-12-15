@@ -1,0 +1,252 @@
+{% extends "authority/base_authority.html" %}
+{% block title %}Blackspots — Authority{% endblock %}
+{% block nav_spots %}active{% endblock %}
+
+{% block extra_head %}
+<style>
+  .blackspots-map-frame {
+    width: 100%;
+    height: 560px;
+    border: 0;
+    display: block;
+    background: var(--surface);
+  }
+  .map-missing {
+    height: 360px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .blackspot-table-scroll {
+    max-height: calc(100vh - 260px);
+    overflow-y: auto;
+    overflow-x: auto;
+  }
+  .blackspot-table-scroll table {
+    min-width: 700px;
+  }
+
+  /* ── AI Action Plan modal ── */
+  .ap-overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0,0,0,.6); z-index: 2000;
+    align-items: center; justify-content: center; padding: 20px;
+    backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+  }
+  .ap-overlay.open { display: flex; }
+  .ap-modal {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 20px; width: 100%; max-width: 520px;
+    max-height: 88vh; overflow-y: auto;
+    padding: 32px; position: relative;
+    box-shadow: 0 24px 64px rgba(0,0,0,.6);
+  }
+  .ap-close {
+    position: absolute; top: 14px; right: 14px;
+    background: rgba(255,255,255,.06); border: 1px solid var(--border);
+    border-radius: 8px; color: var(--muted); font-size: 20px; line-height: 1;
+    width: 36px; height: 36px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: color .15s, background .15s;
+  }
+  .ap-close:hover { color: var(--text); background: rgba(255,255,255,.1); }
+  .ap-divider { height: 1px; background: var(--border); margin: 20px 0; }
+  .ap-action {
+    display: flex; gap: 14px; align-items: flex-start;
+    padding: 16px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 12px;
+    margin-bottom: 10px;
+  }
+  .ap-badge {
+    width: 30px; height: 30px; border-radius: 8px;
+    font-family: 'Syne', sans-serif; font-weight: 800; font-size: 15px;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .ap-action-title { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+  .ap-action-desc  { font-size: 13px; color: var(--muted); line-height: 1.55; }
+  .ap-assigned-ok  {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 13px; border-radius: 10px; font-size: 14px; font-weight: 600;
+    background: rgba(87,204,153,.12); border: 1px solid rgba(87,204,153,.3);
+    color: var(--accent-green);
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>🗺️ Blackspot Monitor</h2>
+  <p>DBSCAN-identified accident clusters. Use for resource deployment and patrol planning.</p>
+</div>
+
+<div style="display:grid; grid-template-columns: 1fr 320px; gap:24px; align-items:start;">
+  <div style="display:flex; flex-direction:column; gap:14px;">
+    <div class="card" style="padding:0; overflow:hidden;">
+      {% if map_exists %}
+      <iframe class="blackspots-map-frame" src="{{ url_for('authority_blackspots_map') }}" title="DBSCAN Blackspot Map"></iframe>
+      {% else %}
+      <div class="map-missing">Blackspot map has not been generated yet.</div>
+      {% endif %}
+    </div>
+
+    <div class="card" style="background: rgba(230,57,70,.06); border-color: rgba(230,57,70,.2);">
+      <div style="font-size:13px; color:var(--muted); line-height:1.6;">
+        <strong style="color:var(--accent-red);">Authority Recommendations:</strong><br>
+        Deploy additional patrols to High Risk zones. Install additional warning signage at clusters with severity &gt; 2.5. Review speed limits.
+      </div>
+    </div>
+  </div>
+
+  <div style="display:flex; flex-direction:column; gap:14px;">
+    <div class="card" style="padding:16px;">
+      <div style="font-family:'Syne',sans-serif; font-size:14px; font-weight:700; margin-bottom:12px;">AI Risk Legend</div>
+      <div style="display:flex; flex-direction:column; gap:8px; font-size:13px;">
+        <div style="display:flex; align-items:center; gap:8px;"><div style="width:12px;height:12px;border-radius:50%;background:#e63946;flex-shrink:0;"></div><span>High Risk — Immediate attention</span></div>
+        <div style="display:flex; align-items:center; gap:8px;"><div style="width:12px;height:12px;border-radius:50%;background:#f4a261;flex-shrink:0;"></div><span>Medium Risk — Monitor closely</span></div>
+        <div style="display:flex; align-items:center; gap:8px;"><div style="width:12px;height:12px;border-radius:50%;background:#2ec4b6;flex-shrink:0;"></div><span>Low Risk — Periodic check</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="font-family:'Syne',sans-serif; font-size:14px; font-weight:700; margin-bottom:4px;">Blackspot Details</div>
+      <div style="font-size:12px; color:var(--muted); margin-bottom:14px;">Sorted by risk priority and severity.</div>
+      <div class="table-wrap blackspot-table-scroll">
+        <table>
+          <thead>
+            <tr><th>Cluster</th><th>Risk</th><th>Severity</th><th>Incidents</th></tr>
+          </thead>
+          <tbody>
+            {% for spot in blackspots %}
+            <tr style="cursor:pointer;" onclick="openActionPlan({{ spot.id }}, {{ spot.latitude }}, {{ spot.longitude }})">
+              <td>{{ spot.cluster_id }}</td>
+              <td><span class="badge badge-{{ 'high' if 'High' in spot.risk_level else 'medium' if 'Medium' in spot.risk_level else 'low' }}" style="font-size:10px;">{{ spot.risk_level }}</span></td>
+              <td>{{ "%.1f"|format(spot.severity) }}</td>
+              <td>{{ spot.accident_count }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+<!-- ── AI Action Plan modal ──────────────────────────────────────────────── -->
+<div id="apOverlay" class="ap-overlay" onclick="handleOverlayClick(event)">
+  <div class="ap-modal">
+    <button class="ap-close" onclick="closeModal()" aria-label="Close">×</button>
+    <div id="apContent">
+      <div style="text-align:center;padding:40px 0;color:var(--muted);">⏳ Loading action plan…</div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const blackspots = {{ blackspots | tojson }};
+function focusSpot(lat, lng) {}
+
+// ── Modal state ───────────────────────────────────────────────────────────────
+let currentSpotId = null;
+
+// ── Open modal ────────────────────────────────────────────────────────────────
+function openActionPlan(spotId, lat, lng) {
+  currentSpotId = spotId;
+  if (lat && lng) focusSpot(lat, lng);
+
+  document.getElementById('apContent').innerHTML =
+    '<div style="text-align:center;padding:40px 0;color:var(--muted);">⏳ Loading action plan…</div>';
+  document.getElementById('apOverlay').classList.add('open');
+
+  fetch('/api/blackspot-action-plan/' + spotId)
+    .then(r => r.json())
+    .then(data => renderModal(data))
+    .catch(() => {
+      document.getElementById('apContent').innerHTML =
+        '<div style="color:var(--accent-red);padding:20px 0;">⚠️ Failed to load action plan. Please try again.</div>';
+    });
+}
+
+function closeModal() {
+  document.getElementById('apOverlay').classList.remove('open');
+  currentSpotId = null;
+}
+
+function handleOverlayClick(e) {
+  if (e.target === document.getElementById('apOverlay')) closeModal();
+}
+
+// ── Render modal content ──────────────────────────────────────────────────────
+const BADGE_COLORS = [
+  { bg: '#f4a261', text: '#0a0e1a' },  // 1 — orange
+  { bg: '#e63946', text: '#ffffff' },  // 2 — red
+  { bg: '#7c4dff', text: '#ffffff' },  // 3 — purple
+];
+
+function renderModal(data) {
+  const riskColor = { 'High Risk': '#e63946', 'Medium Risk': '#f4a261', 'Low Risk': '#2ec4b6' }[data.risk_level] || '#7a8299';
+
+  const actionsHtml = data.actions.map((action, i) => {
+    const bc = BADGE_COLORS[i] || BADGE_COLORS[2];
+    return `
+      <div class="ap-action">
+        <div class="ap-badge" style="background:${bc.bg};color:${bc.text};">${i + 1}</div>
+        <div>
+          <div class="ap-action-title">${action.title}</div>
+          <div class="ap-action-desc">${action.description}</div>
+        </div>
+      </div>`;
+  }).join('');
+
+  document.getElementById('apContent').innerHTML = `
+    <div style="margin-bottom:20px;">
+      <div style="font-family:'Syne',sans-serif;font-size:22px;font-weight:800;letter-spacing:-.5px;margin-bottom:10px;">
+        🤖 AI Action Plan
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--muted);margin-bottom:10px;">
+        <span>📍 Cluster ${data.cluster_id}</span>
+        <span>⚡ Severity: ${Number(data.severity).toFixed(1)}</span>
+        <span>🚨 Incidents: ${data.accident_count}</span>
+        <span>📌 ${data.latitude.toFixed(4)}, ${data.longitude.toFixed(4)}</span>
+      </div>
+      <span style="font-family:'Syne',sans-serif;font-weight:700;color:${riskColor};font-size:15px;">● ${data.risk_level}</span>
+    </div>
+
+    <div class="ap-divider"></div>
+
+    <div style="font-family:'Syne',sans-serif;font-size:14px;font-weight:700;margin-bottom:14px;">
+      Recommended Actions
+    </div>
+    ${actionsHtml}
+
+    <div class="ap-divider"></div>
+    <div id="assignArea"></div>
+  `;
+
+  renderAssignArea(data.assigned);
+}
+
+// ── Assign area ───────────────────────────────────────────────────────────────
+function renderAssignArea(isAssigned) {
+  const el = document.getElementById('assignArea');
+  if (!el) return;
+  if (isAssigned) {
+    el.innerHTML = '<div class="ap-assigned-ok">✓ Already assigned to patrol</div>';
+  } else {
+    el.innerHTML = `<button class="btn btn-amber" onclick="assignPatrol()"
+      style="width:100%;justify-content:center;font-size:14px;font-weight:600;padding:13px;">
+      🚔 Assign to Patrol
+    </button>`;
+  }
+}
+
+function assignPatrol() {
+  if (!currentSpotId) return;
+  fetch('/api/blackspot/' + currentSpotId + '/assign', { method: 'POST' })
+    .then(r => r.json())
+    .then(d => { if (d.success) renderAssignArea(true); });
+}
+</script>
+{% endblock %}

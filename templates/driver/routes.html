@@ -1,0 +1,682 @@
+﻿{% extends "base.html" %}
+{% block title %}Route Planner — BlackSpot AI{% endblock %}
+{% block logo_color %}var(--accent-teal){% endblock %}
+{% block logo_char %}D{% endblock %}
+{% block role_label %}Driver Portal{% endblock %}
+{% block nav_active_bg %}rgba(46,196,182,.12){% endblock %}
+{% block nav_active_color %}var(--accent-teal){% endblock %}
+{% block avatar_bg %}var(--accent-teal){% endblock %}
+{% block avatar_letter %}{{ session.user_name[0].upper() }}{% endblock %}
+{% block user_display %}{{ session.user_name }}{% endblock %}
+{% block user_role_display %}Driver{% endblock %}
+{% block logout_url %}/driver/logout{% endblock %}
+
+{% block nav_items %}
+<a href="/driver/dashboard" class="nav-item"><span class="nav-icon">🏠</span> Dashboard</a>
+<a href="/driver/predict"   class="nav-item"><span class="nav-icon">🤖</span> AI Prediction</a>
+<a href="/driver/map"       class="nav-item"><span class="nav-icon">🗺️</span> Blackspot Map</a>
+<a href="/driver/report"    class="nav-item"><span class="nav-icon">📋</span> Submit Report</a>
+{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  /* ── Page-specific layout — no existing rules changed ── */
+  .rp-wrap { display:flex; gap:20px; height:calc(100vh - 64px); }
+  .rp-panel {
+    width:340px; flex-shrink:0; overflow-y:auto;
+    display:flex; flex-direction:column; gap:14px;
+    padding-right:2px; /* space for scrollbar */
+  }
+  .rp-map-wrap {
+    flex:1; min-width:0; min-height:0;
+    border-radius:16px; overflow:hidden;
+    border:1px solid var(--border); position:relative;
+  }
+  #map { width:100%; height:100%; }
+
+  /* Leaflet dark-theme overrides */
+  .leaflet-popup-content-wrapper {
+    background:var(--card) !important; color:var(--text) !important;
+    border:1px solid var(--border) !important; border-radius:12px !important;
+    box-shadow:0 8px 32px rgba(0,0,0,.5) !important;
+    font-family:'DM Sans',sans-serif;
+  }
+  .leaflet-popup-tip            { background:var(--card) !important; }
+  .leaflet-popup-close-button   { color:var(--muted) !important; top:8px !important; right:10px !important; font-size:18px !important; }
+  .leaflet-popup-content        { margin:14px 18px !important; }
+  .leaflet-control-zoom a       { background:var(--card) !important; color:var(--text) !important; border-color:var(--border) !important; }
+  .leaflet-control-zoom a:hover { background:var(--surface) !important; }
+  .leaflet-control-attribution  { background:rgba(10,14,26,.7) !important; color:var(--muted) !important; font-size:10px !important; }
+  .leaflet-control-attribution a { color:var(--muted) !important; }
+
+  .route-card { cursor:pointer; transition:transform .15s, box-shadow .15s; }
+  .route-card:hover { transform:translateY(-2px); box-shadow:0 6px 24px rgba(0,0,0,.3); }
+  .route-card.dimmed { opacity:.45; }
+  .preset-grid { display:grid; grid-template-columns:1fr; gap:8px; }
+  .preset-btn {
+    text-align:left; justify-content:flex-start; font-size:12px; padding:9px 10px;
+    color:var(--muted);
+  }
+
+  .spot-risk { font-family:'Syne',sans-serif; font-size:17px; font-weight:800; margin-bottom:8px; }
+  .spot-row  { font-size:13px; color:var(--muted); margin-bottom:4px; }
+  .spot-row strong { color:var(--text); }
+
+  /* ── Side panel (slides in from right) ── */
+  .bs-panel {
+    position:fixed; top:0; right:-420px; width:380px; height:100vh;
+    background:var(--surface); border-left:1px solid var(--border);
+    z-index:3000; overflow-y:auto; padding:32px 24px 32px;
+    transition:right .3s cubic-bezier(.4,0,.2,1);
+    display:flex; flex-direction:column; gap:0;
+  }
+  .bs-panel.open { right:0; }
+  .bs-overlay {
+    position:fixed; inset:0; background:rgba(0,0,0,.45);
+    z-index:2999; display:none;
+    backdrop-filter:blur(2px); -webkit-backdrop-filter:blur(2px);
+  }
+  .bs-overlay.open { display:block; }
+  .bs-close {
+    position:absolute; top:14px; right:14px;
+    background:rgba(255,255,255,.06); border:1px solid var(--border);
+    border-radius:8px; color:var(--muted); font-size:20px; line-height:1;
+    width:36px; height:36px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+    transition:color .15s, background .15s;
+  }
+  .bs-close:hover { color:var(--text); background:rgba(255,255,255,.1); }
+  .bs-divider { height:1px; background:var(--border); margin:16px 0; }
+  .bs-stat-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:16px; }
+  .bs-stat {
+    background:var(--card); border:1px solid var(--border);
+    border-radius:12px; padding:14px;
+  }
+  .bs-stat-label { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.8px; margin-bottom:4px; }
+  .bs-stat-value { font-family:'Syne',sans-serif; font-size:24px; font-weight:800; }
+  .bs-stat-sub   { font-size:11px; color:var(--muted); margin-top:2px; }
+  .bs-section-title { font-family:'Syne',sans-serif; font-size:14px; font-weight:700; margin-bottom:10px; }
+  .bs-reason { display:flex; gap:8px; font-size:13px; color:var(--muted); margin-bottom:6px; }
+  .bs-peak   { display:flex; gap:8px; font-size:13px; color:var(--muted); margin-bottom:5px; }
+  .bs-spot-card {
+    background:var(--card); border:1px solid var(--border);
+    border-radius:12px; padding:16px; margin-bottom:14px;
+  }
+  .bs-spot-card-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+  .bs-spot-card-meta   { display:flex; gap:16px; font-size:13px; color:var(--muted); margin-bottom:6px; }
+  .bs-risk-btn {
+    width:100%; margin-top:8px; justify-content:center;
+    font-size:13px; border-top:1px solid var(--border); padding-top:10px;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="rp-wrap">
+
+  <!-- ══ Left panel ══════════════════════════════════════════════════════ -->
+  <div class="rp-panel">
+
+    <div>
+      <div style="font-family:'Syne',sans-serif;font-size:22px;font-weight:800;letter-spacing:-.5px;">🧭 Route Planner</div>
+      <div style="color:var(--muted);font-size:13px;margin-top:4px;">Find the safest path, avoiding blackspots.</div>
+    </div>
+
+    <!-- Search form -->
+    <div class="card">
+      <form id="routeForm" style="display:flex;flex-direction:column;gap:14px;">
+        <div class="form-group">
+          <label class="form-label">Start Location</label>
+          <div style="display:flex;gap:8px;">
+            <input id="startInput" type="text" class="form-control" placeholder="Type address or use GPS…" style="flex:1;" required>
+            <button type="button" id="gpsBtn" class="btn btn-ghost"
+                    style="padding:10px 12px;flex-shrink:0;" title="Use my current location">📍</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Destination</label>
+          <input id="destInput" type="text" class="form-control" placeholder="Where are you going?" required>
+        </div>
+        <button type="submit" id="searchBtn" class="btn btn-teal"
+                style="width:100%;justify-content:center;font-weight:600;font-size:14px;">
+          🔍 Find Safe Routes
+        </button>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="form-section-title">Test Routes</div>
+      <div style="color:var(--muted);font-size:12px;line-height:1.4;margin-bottom:10px;">Demo routes are based on the current US accident dataset.</div>
+      <div class="preset-grid">
+        <button type="button" class="btn btn-ghost preset-btn" data-start="Union Station, 800 N Alameda St, Los Angeles, CA" data-dest="Hollywood Walk of Fame, Hollywood Blvd, Los Angeles, CA" data-start-lat="34.0560" data-start-lng="-118.2365" data-dest-lat="34.1016" data-dest-lng="-118.3267">Los Angeles Demo 1</button>
+        <button type="button" class="btn btn-ghost preset-btn" data-start="Los Angeles City Hall, 200 N Spring St, Los Angeles, CA" data-dest="Santa Monica Pier, 200 Santa Monica Pier, Santa Monica, CA" data-start-lat="34.0537" data-start-lng="-118.2428" data-dest-lat="34.0100" data-dest-lng="-118.4960">Los Angeles Demo 2</button>
+        <button type="button" class="btn btn-ghost preset-btn" data-start="Ferry Building, 1 Ferry Building, San Francisco, CA" data-dest="Golden Gate Park, San Francisco, CA" data-start-lat="37.7955" data-start-lng="-122.3937" data-dest-lat="37.7694" data-dest-lng="-122.4862">San Francisco Demo</button>
+        <button type="button" class="btn btn-ghost preset-btn" data-start="Houston City Hall, 901 Bagby St, Houston, TX" data-dest="NRG Stadium, 1 NRG Pkwy, Houston, TX" data-start-lat="29.7604" data-start-lng="-95.3698" data-dest-lat="29.6847" data-dest-lng="-95.4107">Houston Demo</button>
+        <button type="button" class="btn btn-ghost preset-btn" data-start="Dallas City Hall, 1500 Marilla St, Dallas, TX" data-dest="Dallas Love Field Airport, 8008 Herb Kelleher Way, Dallas, TX" data-start-lat="32.7763" data-start-lng="-96.7970" data-dest-lat="32.8471" data-dest-lng="-96.8518">Dallas Demo</button>
+        <button type="button" class="btn btn-ghost preset-btn" data-start="High-Risk Blackspot Demo Start" data-dest="High-Risk Blackspot Demo Destination" data-start-lat="32.8120" data-start-lng="-96.8700" data-dest-lat="32.8200" data-dest-lng="-96.8520">High-Risk Blackspot Demo</button>
+        <button type="button" class="btn btn-ghost preset-btn" data-start="Bayside Marketplace, 401 Biscayne Blvd, Miami, FL" data-dest="South Pointe Park, 1 Washington Ave, Miami Beach, FL" data-start-lat="25.7784" data-start-lng="-80.1867" data-dest-lat="25.7670" data-dest-lng="-80.1341">Safe Route Demo</button>
+      </div>
+    </div>
+
+    <!-- Status / loading -->
+    <div id="statusBox" style="display:none;" class="card"></div>
+
+    <!-- Results -->
+    <div id="resultsWrap" style="display:none;flex-direction:column;gap:12px;"></div>
+
+  </div>
+
+  <!-- ══ Map ════════════════════════════════════════════════════════════ -->
+  <div class="rp-map-wrap">
+    <div id="map"></div>
+  </div>
+
+</div>
+
+<!-- ══ Blackspot / risk side panel ══════════════════════════════════════════ -->
+<div id="bsOverlay" class="bs-overlay"></div>
+<div id="bsPanel"   class="bs-panel">
+  <button id="bsClose" class="bs-close" aria-label="Close">×</button>
+  <div id="bsContent"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ── Map init ──────────────────────────────────────────────────────────────────
+const map = L.map('map', { zoomControl: true }).setView([31.95, 35.93], 11);
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/">CARTO</a>',
+  subdomains: 'abcd',
+  maxZoom: 19
+}).addTo(map);
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let gpsCoords    = null;   // set by GPS button; cleared on manual typing
+let endCoords    = null;
+let routeLayers  = [];
+let spotLayers   = [];
+let startMarker  = null;
+let endMarker    = null;
+let lastRoutes   = [];     // stored so Risk Details buttons can reference them
+let presetCoords = null;
+let selectedPresetName = 'Manual search';
+let currentRouteRequestId = 0;
+const INITIAL_BLACKSPOTS = {{ blackspots|tojson }};
+const BLACKSPOT_WARNING = {{ blackspot_warning|tojson }};
+
+// ── Formatting ────────────────────────────────────────────────────────────────
+function fmtDur(s) {
+  if (s < 3600) return Math.round(s / 60) + ' min';
+  const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+  return h + 'h ' + (m ? m + 'm' : '');
+}
+function fmtDist(m) {
+  return m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m';
+}
+
+// ── Risk helpers ──────────────────────────────────────────────────────────────
+const ROUTE_COLORS  = ['#4361ee', '#f4a261', '#e63946'];
+const ROUTE_WEIGHTS = [5, 4, 4];
+
+function riskToColor(risk) {
+  const map = { 'High Risk':'#e63946', 'Medium Risk':'#f4a261', 'Low Risk':'#4361ee', 'Safe':'#4361ee', 'Safe to Drive':'#4361ee' };
+  return map[risk] || '#7a8299';
+}
+function riskToBadge(risk) {
+  const map = { 'High Risk':'badge-high', 'Medium Risk':'badge-medium', 'Low Risk':'badge-verified', 'Safe':'badge-verified', 'Safe to Drive':'badge-verified' };
+  return map[risk] || 'badge-low';
+}
+function routeColor(idx)  { return ROUTE_COLORS[idx]  || '#7a8299'; }
+function routeWeight(idx) { return ROUTE_WEIGHTS[idx] || 3; }
+function routeRiskColor(risk) {
+  if (risk === 'High Risk') return '#e63946';
+  if (risk === 'Medium Risk') return '#f4a261';
+  return '#4361ee';
+}
+function routeWaypoints(route) {
+  if (!route.geometry || route.geometry.length < 4) return '';
+  const points = [];
+  const count = Math.min(5, route.geometry.length - 2);
+  for (let i = 1; i <= count; i++) {
+    const idx = Math.floor((route.geometry.length - 1) * i / (count + 1));
+    const point = route.geometry[idx];
+    points.push(point[1] + ',' + point[0]);
+  }
+  return points.length ? `&waypoints=${encodeURIComponent(points.join('|'))}` : '';
+}
+
+// ── Status box ────────────────────────────────────────────────────────────────
+function showStatus(msg, isError) {
+  const el = document.getElementById('statusBox');
+  el.style.display  = 'block';
+  el.style.background   = isError ? 'rgba(230,57,70,.1)' : 'rgba(67,97,238,.08)';
+  el.style.borderColor  = isError ? 'rgba(230,57,70,.3)' : 'rgba(67,97,238,.25)';
+  el.style.color        = isError ? '#ff6b78' : 'var(--muted)';
+  el.textContent = (isError ? '⚠️ ' : '⏳ ') + msg;
+}
+function hideStatus() { document.getElementById('statusBox').style.display = 'none'; }
+
+// ── Clear layers ──────────────────────────────────────────────────────────────
+function clearRoutes() { routeLayers.forEach(l => map.removeLayer(l)); routeLayers = []; }
+function clearSpots()  { spotLayers.forEach(l => map.removeLayer(l));  spotLayers  = []; }
+
+// ── Side panel ────────────────────────────────────────────────────────────────
+const bsPanel   = document.getElementById('bsPanel');
+const bsOverlay = document.getElementById('bsOverlay');
+
+function openPanel(html) {
+  document.getElementById('bsContent').innerHTML = html;
+  bsPanel.classList.add('open');
+  bsOverlay.classList.add('open');
+}
+function closePanel() {
+  bsPanel.classList.remove('open');
+  bsOverlay.classList.remove('open');
+}
+document.getElementById('bsClose').addEventListener('click', closePanel);
+bsOverlay.addEventListener('click', closePanel);
+
+// Content builders
+function whyRisky(spot) {
+  const r = [];
+  if (spot.accident_count >= 30)      r.push('Very high volume of recorded accidents — a persistent danger zone.');
+  else if (spot.accident_count >= 10) r.push('Recurring accidents recorded at this location.');
+  else                                r.push('Accidents identified through DBSCAN spatial clustering.');
+  if (spot.severity >= 3.0)      r.push('Frequent high-severity incidents with injuries or fatalities reported.');
+  else if (spot.severity >= 2.0) r.push('Above-average injury and damage severity in recorded incidents.');
+  r.push('Identified as a structural blackspot — accidents repeat independent of weather or time of day.');
+  return r;
+}
+
+function peakHoursFor(risk) {
+  if (risk === 'High Risk')   return ['7:00 AM – 9:00 AM (morning rush)', '4:00 PM – 6:30 PM (evening rush)', 'Friday afternoons'];
+  if (risk === 'Medium Risk') return ['7:30 AM – 8:30 AM', '5:00 PM – 6:00 PM'];
+  return ['Variable — monitor real-time conditions'];
+}
+
+function buildSpotHtml(spot) {
+  const col     = riskToColor(spot.risk_level);
+  const reasons = whyRisky(spot);
+  const hours   = peakHoursFor(spot.risk_level);
+  const distNote = spot.distance_m != null
+    ? `<div style="font-size:12px;color:var(--muted);margin-top:4px;">📍 ${spot.distance_m} m from route</div>` : '';
+
+  return `
+    <div style="display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.04);
+         border:1px solid var(--border);border-radius:100px;padding:4px 12px;
+         font-size:12px;color:var(--muted);margin-bottom:16px;">
+      🗺️ Blackspot #${spot.cluster_id}
+    </div>
+    <div style="font-family:'Syne',sans-serif;font-size:28px;font-weight:800;color:${col};margin-bottom:4px;">
+      ● ${spot.risk_level}
+    </div>
+    ${distNote}
+    <div class="bs-divider"></div>
+    <div class="bs-stat-grid">
+      <div class="bs-stat">
+        <div class="bs-stat-label">Severity</div>
+        <div class="bs-stat-value" style="color:${col};">${spot.severity != null ? Number(spot.severity).toFixed(1) : '—'}</div>
+        <div class="bs-stat-sub">out of 5.0</div>
+      </div>
+      <div class="bs-stat">
+        <div class="bs-stat-label">Accidents</div>
+        <div class="bs-stat-value" style="color:${col};">${spot.accident_count ?? '—'}</div>
+        <div class="bs-stat-sub">recorded incidents</div>
+      </div>
+    </div>
+    <div class="bs-section-title">⚠️ Why it's risky</div>
+    ${reasons.map(r => `<div class="bs-reason"><span style="color:${col};flex-shrink:0;">•</span><span>${r}</span></div>`).join('')}
+    <div class="bs-divider"></div>
+    <div class="bs-section-title">🕐 Peak Hours</div>
+    ${hours.map(h => `<div class="bs-peak"><span style="color:var(--accent-amber);flex-shrink:0;">▸</span><span>${h}</span></div>`).join('')}
+  `;
+}
+
+function buildRouteRiskHtml(route, displayIdx) {
+  const col = routeRiskColor(route.risk_level);
+  const spots = route.nearby_blackspots || [];
+  const highestRisk = route.highest_risk || route.risk_level || 'Safe';
+  const thresholdKm = (route.threshold_m || 2000) / 1000;
+
+  const spotCards = spots.map(spot => {
+    const sc = riskToColor(spot.risk_level);
+    const action = spot.risk_level === 'High Risk'
+      ? 'Consider an alternate route or drive with extra caution.'
+      : 'Drive carefully and monitor nearby conditions.';
+    return `
+      <div class="bs-spot-card" style="border-left:3px solid ${sc};">
+        <div class="bs-spot-card-header">
+          <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:14px;">Cluster ID ${spot.cluster_id}</div>
+          <span class="badge ${riskToBadge(spot.risk_level)}">${spot.risk_level}</span>
+        </div>
+        <div class="bs-spot-card-meta">
+          <span>Severity: <strong style="color:var(--text);">${spot.severity != null ? Number(spot.severity).toFixed(1) : 'N/A'}</strong></span>
+          <span>Accidents: <strong style="color:var(--text);">${spot.accident_count ?? 'N/A'}</strong></span>
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Approx. ${spot.distance_m != null ? fmtDist(spot.distance_m) : 'N/A'} from route</div>
+        <div style="font-size:12px;font-weight:600;color:${sc};margin-bottom:4px;">Recommended action:</div>
+        <div style="font-size:12px;color:var(--muted);">${action}</div>
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <div style="display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.04);
+         border:1px solid var(--border);border-radius:100px;padding:4px 12px;
+         font-size:12px;color:var(--muted);margin-bottom:16px;">
+      <span style="width:10px;height:10px;border-radius:2px;background:${col};display:inline-block;flex-shrink:0;"></span>
+      Route ${displayIdx + 1} Risk Details
+    </div>
+    <div style="font-family:'Syne',sans-serif;font-size:22px;font-weight:800;margin-bottom:4px;">
+      Route ${displayIdx + 1}: ${spots.length} Blackspot${spots.length !== 1 ? 's' : ''} Near Route
+    </div>
+    <div style="font-size:13px;color:${riskToColor(highestRisk)};font-weight:700;margin-bottom:8px;">
+      Highest nearby risk: ${highestRisk} - Risk score: ${route.risk_score ?? 0}
+    </div>
+    <div style="font-size:13px;color:var(--muted);margin-bottom:20px;">
+      Blackspots listed below are on/near this route.
+    </div>
+    ${spotCards}
+  `;
+}
+// ── Nominatim geocoding ───────────────────────────────────────────────────────
+async function geocode(query) {
+  const url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=en&q='
+              + encodeURIComponent(query);
+  try {
+    const r = await fetch(url, { headers: { 'Accept': 'application/json' } });
+    const d = await r.json();
+    if (!d.length) return null;
+    return { lat: parseFloat(d[0].lat), lng: parseFloat(d[0].lon), label: d[0].display_name };
+  } catch { return null; }
+}
+
+async function reverseGeocode(lat, lng) {
+  const url = `https://nominatim.openstreetmap.org/reverse?format=json&accept-language=en&lat=${lat}&lon=${lng}`;
+  try {
+    const r = await fetch(url);
+    const d = await r.json();
+    return d.display_name || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  } catch { return `${lat.toFixed(5)}, ${lng.toFixed(5)}`; }
+}
+
+// ── GPS button ────────────────────────────────────────────────────────────────
+document.getElementById('startInput').addEventListener('input', () => { gpsCoords = null; presetCoords = null; selectedPresetName = 'Manual search'; });
+document.getElementById('destInput').addEventListener('input', () => { presetCoords = null; selectedPresetName = 'Manual search'; });
+
+document.querySelectorAll('.preset-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    gpsCoords = null;
+    presetCoords = {
+      start: { lat: parseFloat(btn.dataset.startLat), lng: parseFloat(btn.dataset.startLng) },
+      end:   { lat: parseFloat(btn.dataset.destLat),  lng: parseFloat(btn.dataset.destLng) }
+    };
+    selectedPresetName = btn.textContent.trim();
+    document.getElementById('startInput').value = btn.dataset.start;
+    document.getElementById('destInput').value = btn.dataset.dest;
+    document.getElementById('routeForm').requestSubmit();
+  });
+});
+
+document.getElementById('gpsBtn').addEventListener('click', function () {
+  if (!navigator.geolocation) { alert('Geolocation is not supported by your browser.'); return; }
+  const btn = this;
+  btn.textContent = '…'; btn.disabled = true;
+
+  navigator.geolocation.getCurrentPosition(async pos => {
+    gpsCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    const name = await reverseGeocode(gpsCoords.lat, gpsCoords.lng);
+    document.getElementById('startInput').value = name;
+
+    if (startMarker) map.removeLayer(startMarker);
+    startMarker = L.circleMarker([gpsCoords.lat, gpsCoords.lng], {
+      radius: 9, fillColor: '#4361ee', color: '#fff', weight: 2, fillOpacity: 1
+    }).addTo(map).bindPopup('<b>📍 You are here</b>');
+    map.setView([gpsCoords.lat, gpsCoords.lng], 13);
+    btn.textContent = '✓'; btn.disabled = false;
+  }, err => {
+    alert('Could not get location: ' + err.message);
+    btn.textContent = '📍'; btn.disabled = false;
+  });
+});
+
+// ── Form submit ───────────────────────────────────────────────────────────────
+document.getElementById('routeForm').addEventListener('submit', async function (e) {
+  e.preventDefault();
+  const localRequestId = ++currentRouteRequestId;
+  hideStatus();
+  closePanel();
+  clearRoutes();
+  clearSpots();
+  if (startMarker) { map.removeLayer(startMarker); startMarker = null; }
+  if (endMarker)   { map.removeLayer(endMarker);   endMarker = null; }
+  lastRoutes = [];
+  document.getElementById('resultsWrap').style.display = 'none';
+  document.getElementById('resultsWrap').innerHTML = '';
+
+  const startVal = document.getElementById('startInput').value.trim();
+  const destVal  = document.getElementById('destInput').value.trim();
+  if (!startVal || !destVal) return;
+
+  const btn = document.getElementById('searchBtn');
+  btn.disabled = true; btn.textContent = '⏳ Searching…';
+
+  showStatus('Geocoding locations…');
+
+  // Geocode start — use GPS coords if set, otherwise geocode the text
+  let sCoords = presetCoords ? presetCoords.start : gpsCoords;
+  if (!sCoords) {
+    sCoords = await geocode(startVal);
+    if (!sCoords) {
+      showStatus('Could not find this location. Try a full address with city and state, or use a demo route.', true);
+      btn.disabled = false; btn.innerHTML = '🔍 Find Safe Routes'; return;
+    }
+  }
+
+  endCoords = presetCoords ? presetCoords.end : await geocode(destVal);
+  if (!endCoords) {
+    showStatus('Could not find this location. Try a full address with city and state, or use a demo route.', true);
+    btn.disabled = false; btn.innerHTML = '🔍 Find Safe Routes'; return;
+  }
+
+  console.log('route request', {
+    requestId: localRequestId,
+    preset: selectedPresetName,
+    start: sCoords,
+    end: endCoords
+  });
+
+  showStatus('Calculating safest routes…');
+
+  let data;
+  try {
+    const res = await fetch('/api/routes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        start_lat: sCoords.lat, start_lng: sCoords.lng,
+        end_lat:   endCoords.lat, end_lng: endCoords.lng
+      })
+    });
+    data = await res.json();
+  } catch {
+    if (localRequestId !== currentRouteRequestId) {
+      console.log('ignored stale route error', { requestId: localRequestId, currentRequestId: currentRouteRequestId });
+      return;
+    }
+    showStatus('Network error. Please try again.', true);
+    btn.disabled = false; btn.innerHTML = '🔍 Find Safe Routes'; return;
+  }
+
+  if (localRequestId !== currentRouteRequestId) {
+    console.log('ignored stale route response', { requestId: localRequestId, currentRequestId: currentRouteRequestId });
+    return;
+  }
+
+  console.log('route response', {
+    requestId: localRequestId,
+    preset: selectedPresetName,
+    riskLevels: (data.routes || []).map(route => route.risk_level)
+  });
+
+  btn.disabled = false; btn.innerHTML = '🔍 Find Safe Routes';
+
+  if (data.error) { showStatus(data.error, true); return; }
+  if (data.warning) showStatus(data.warning, true);
+  else hideStatus();
+
+  drawBlackspots(data.blackspots || []);
+  drawRoutes(data.routes || [], sCoords, endCoords);
+  showResults(data.routes || [], sCoords, endCoords);
+});
+
+// ── Draw blackspots ───────────────────────────────────────────────────────────
+function drawBlackspots(spots) {
+  clearSpots();
+  spots.forEach(spot => {
+    const col = riskToColor(spot.risk_level);
+    const m = L.circleMarker([spot.latitude, spot.longitude], {
+      radius: 10, fillColor: col, color: '#0a0e1a', weight: 2, fillOpacity: 0.85
+    }).addTo(map);
+
+    m.on('click', () => openPanel(buildSpotHtml(spot)));
+    spotLayers.push(m);
+  });
+}
+
+// ── Draw routes ───────────────────────────────────────────────────────────────
+if (BLACKSPOT_WARNING) {
+  showStatus(BLACKSPOT_WARNING, true);
+} else if (INITIAL_BLACKSPOTS.length) {
+  drawBlackspots(INITIAL_BLACKSPOTS);
+  map.fitBounds(INITIAL_BLACKSPOTS.map(spot => [spot.latitude, spot.longitude]), { padding: [40, 40] });
+}
+
+function drawRoutes(routes, sCoords, eCoords) {
+  const allPts = [];
+
+  routes.forEach((route, idx) => {
+    // OSRM returns [lon, lat]; Leaflet needs [lat, lon]
+    const latlngs = route.geometry.map(c => [c[1], c[0]]);
+    latlngs.forEach(p => allPts.push(p));
+
+    const opts = {
+      color:   routeRiskColor(route.risk_level),
+      weight:  routeWeight(idx),
+      opacity: idx === 0 ? 0.92 : 0.65
+    };
+    if (idx > 0) opts.dashArray = '10, 7';
+
+    const line = L.polyline(latlngs, opts).addTo(map);
+    line.bindTooltip(`Route ${idx + 1} — ${route.risk_level} · ${fmtDur(route.duration)} · ${fmtDist(route.distance)}`,
+                     { sticky: true, className: '' });
+    routeLayers.push(line);
+  });
+
+  // Start / end markers
+  if (startMarker) map.removeLayer(startMarker);
+  if (endMarker)   map.removeLayer(endMarker);
+
+  startMarker = L.circleMarker([sCoords.lat, sCoords.lng], {
+    radius: 9, fillColor: '#4361ee', color: '#fff', weight: 2, fillOpacity: 1
+  }).addTo(map).bindPopup('<b>🚦 Start</b>');
+  allPts.push([sCoords.lat, sCoords.lng]);
+
+  endMarker = L.circleMarker([eCoords.lat, eCoords.lng], {
+    radius: 9, fillColor: '#57cc99', color: '#fff', weight: 2, fillOpacity: 1
+  }).addTo(map).bindPopup('<b>🏁 Destination</b>');
+  allPts.push([eCoords.lat, eCoords.lng]);
+
+  if (allPts.length) map.fitBounds(allPts, { padding: [40, 40] });
+}
+
+// ── Show route result cards ───────────────────────────────────────────────────
+function showResults(routes, sCoords, eCoords) {
+  lastRoutes = routes;   // store for Risk Details buttons
+
+  const wrap = document.getElementById('resultsWrap');
+  wrap.innerHTML = '';
+  wrap.style.display = 'flex';
+
+  const hdr = document.createElement('div');
+  hdr.style.cssText = "font-family:'Syne',sans-serif;font-size:15px;font-weight:700;color:var(--text);";
+  hdr.textContent = routes.length + ' route' + (routes.length !== 1 ? 's' : '') + ' found · ranked by safety';
+  wrap.appendChild(hdr);
+
+  routes.forEach((route, idx) => {
+    const displayRisk = route.nearby_count > 0 ? route.highest_risk : 'Safe to Drive';
+    const col      = routeRiskColor(displayRisk);
+    const origin = `${sCoords.lat},${sCoords.lng}`;
+    const destination = `${eCoords.lat},${eCoords.lng}`;
+    const waypoint = routeWaypoints(route);
+    const navUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}${waypoint}&travelmode=driving`;
+    const isSafest = idx === 0;
+    const hasRisk  = route.nearby_count > 0;
+    const thresholdKm = (route.threshold_m || 2000) / 1000;
+    const highestRisk = route.highest_risk || route.risk_level || 'Safe';
+    const badgeLabel = displayRisk;
+
+    const proximityHtml = route.nearby_count > 0
+      ? `<div style="font-size:12px;color:${riskToColor(highestRisk)};margin-top:6px;">⚠️ ${route.nearby_count} blackspot${route.nearby_count !== 1 ? 's' : ''} on/near this route · Highest: ${highestRisk}</div>`
+      : `<div style="font-size:12px;color:${riskToColor('Safe to Drive')};margin-top:6px;">No blackspots on this route</div>`;
+
+    const riskBtnHtml = hasRisk
+      ? `<button class="btn btn-ghost bs-risk-btn" data-route-idx="${idx}"
+                 style="margin-top:8px;width:100%;justify-content:center;font-size:13px;">
+           ⚠️ Risk Details
+         </button>`
+      : '';
+
+    const card = document.createElement('div');
+    card.className = 'card route-card';
+    card.style.cssText = `border-left:4px solid ${col};padding:16px;`;
+
+    card.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:15px;">
+          Route ${idx + 1}
+          ${isSafest ? '<span style="font-family:\'DM Sans\',sans-serif;font-size:11px;font-weight:400;color:var(--muted);margin-left:6px;">Recommended</span>' : ''}
+        </div>
+        <span class="badge ${riskToBadge(badgeLabel)}">${badgeLabel}</span>
+      </div>
+      <div style="display:flex;gap:18px;font-size:13px;color:var(--muted);">
+        <span>🕐 ${fmtDur(route.duration)}</span>
+        <span>📏 ${fmtDist(route.distance)}</span>
+      </div>
+      ${proximityHtml}
+      ${riskBtnHtml}
+      <a href="${navUrl}" target="_blank" rel="noopener"
+         class="btn btn-ghost"
+         style="margin-top:8px;width:100%;justify-content:center;font-size:13px;text-decoration:none;">
+        🗺️ Start Navigation
+      </a>
+    `;
+
+    // Click card body → highlight route on map, dim others
+    card.addEventListener('click', function (e) {
+      if (e.target.closest('a') || e.target.closest('.bs-risk-btn')) return;
+      routeLayers.forEach((layer, i) => {
+        layer.setStyle({ opacity: i === idx ? 1 : 0.2, weight: i === idx ? routeWeight(i) + 2 : 2 });
+        if (i === idx) layer.bringToFront();
+      });
+      document.querySelectorAll('.route-card').forEach((c, i) => c.classList.toggle('dimmed', i !== idx));
+    });
+
+    wrap.appendChild(card);
+  });
+
+  // Event delegation for Risk Details buttons (works across dynamic innerHTML)
+  wrap.addEventListener('click', function (e) {
+    const btn = e.target.closest('.bs-risk-btn');
+    if (!btn) return;
+    const idx   = parseInt(btn.dataset.routeIdx, 10);
+    const route = lastRoutes[idx];
+    if (route) openPanel(buildRouteRiskHtml(route, idx));
+  });
+}
+</script>
+{% endblock %}

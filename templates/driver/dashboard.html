@@ -1,0 +1,115 @@
+﻿{% extends "base.html" %}
+
+{% block title %}Driver Dashboard — BlackSpot AI{% endblock %}
+{% block logo_color %}var(--accent-teal){% endblock %}
+{% block logo_char %}D{% endblock %}
+{% block role_label %}Driver Portal{% endblock %}
+{% block nav_active_bg %}rgba(46,196,182,.12){% endblock %}
+{% block nav_active_color %}var(--accent-teal){% endblock %}
+{% block avatar_bg %}var(--accent-teal){% endblock %}
+{% block avatar_letter %}{{ session.user_name[0].upper() }}{% endblock %}
+{% block user_display %}{{ session.user_name }}{% endblock %}
+{% block user_role_display %}Driver{% endblock %}
+{% block logout_url %}/driver/logout{% endblock %}
+
+{% block nav_items %}
+<a href="/driver/dashboard" class="nav-item active"><span class="nav-icon">🏠</span> Dashboard</a>
+<a href="/driver/predict" class="nav-item"><span class="nav-icon">🤖</span> AI Prediction</a>
+<a href="/driver/map" class="nav-item"><span class="nav-icon">🗺️</span> Blackspot Map</a>
+<a href="/driver/report" class="nav-item"><span class="nav-icon">📋</span> Submit Report</a>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>Good day, {{ session.user_name }} 👋</h2>
+  <p>Stay safe on Jordan's roads with AI-powered risk insights.</p>
+</div>
+
+<div class="stat-grid" style="margin-bottom: 32px;">
+  <div class="stat-card" style="border-top: 3px solid var(--accent-teal);">
+    <div class="stat-num" style="color:var(--accent-teal)">{{ reports|length }}</div>
+    <div class="stat-label">Your Reports</div>
+  </div>
+  <div class="stat-card" style="border-top: 3px solid var(--accent-amber);">
+    <div class="stat-num" style="color:var(--accent-amber)">3</div>
+    <div class="stat-label">Risk Levels</div>
+  </div>
+  <div class="stat-card" style="border-top: 3px solid var(--accent-blue);">
+    <div class="stat-num" style="color:var(--accent-blue)">21</div>
+    <div class="stat-label">AI Features</div>
+  </div>
+  <div class="stat-card" style="border-top: 3px solid var(--accent-red);">
+    <div class="stat-num" style="color:var(--accent-red)">5</div>
+    <div class="stat-label">Blackspots</div>
+  </div>
+</div>
+
+<!-- Quick actions -->
+<div style="display:grid; grid-template-columns: repeat(auto-fit,minmax(260px,1fr)); gap:16px; margin-bottom:28px;">
+  <a href="/driver/predict" style="text-decoration:none;">
+    <div class="card" style="border-left: 4px solid var(--accent-teal); cursor:pointer; transition: transform .2s; display:flex; align-items:center; gap:16px;" onmouseover="this.style.transform='translateY(-3px)'" onmouseout="this.style.transform='translateY(0)'">
+      <div style="font-size:36px;">🤖</div>
+      <div>
+        <div style="font-family:'Syne',sans-serif; font-size:18px; font-weight:700; margin-bottom:4px;">AI Risk Prediction</div>
+        <div style="color:var(--muted); font-size:13px;">Enter road conditions → Get Low/Medium/High risk + explanation</div>
+      </div>
+    </div>
+  </a>
+  <a href="/driver/map" style="text-decoration:none;">
+    <div class="card" style="border-left: 4px solid var(--accent-blue); cursor:pointer; transition: transform .2s; display:flex; align-items:center; gap:16px;" onmouseover="this.style.transform='translateY(-3px)'" onmouseout="this.style.transform='translateY(0)'">
+      <div style="font-size:36px;">🗺️</div>
+      <div>
+        <div style="font-family:'Syne',sans-serif; font-size:18px; font-weight:700; margin-bottom:4px;">Blackspot Map</div>
+        <div style="color:var(--muted); font-size:13px;">View DBSCAN-identified high-risk zones across Jordan</div>
+      </div>
+    </div>
+  </a>
+  <a href="/driver/report" style="text-decoration:none;">
+    <div class="card" style="border-left: 4px solid var(--accent-amber); cursor:pointer; transition: transform .2s; display:flex; align-items:center; gap:16px;" onmouseover="this.style.transform='translateY(-3px)'" onmouseout="this.style.transform='translateY(0)'">
+      <div style="font-size:36px;">📋</div>
+      <div>
+        <div style="font-family:'Syne',sans-serif; font-size:18px; font-weight:700; margin-bottom:4px;">Submit Incident</div>
+        <div style="color:var(--muted); font-size:13px;">Report a road hazard or accident to traffic authorities</div>
+      </div>
+    </div>
+  </a>
+</div>
+
+<!-- Recent reports -->
+<div class="card">
+  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:20px;">
+    <div style="font-family:'Syne',sans-serif; font-size:18px; font-weight:700;">Your Recent Reports</div>
+    <a href="/driver/report" class="btn btn-teal" style="font-size:13px; padding:8px 14px;">+ New Report</a>
+  </div>
+  {% if reports %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Location</th>
+          <th>Description</th>
+          <th>Status</th>
+          <th>Date</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in reports %}
+        <tr>
+          <td style="font-weight:500;">{{ r.location }}</td>
+          <td style="color:var(--muted); max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ r.description }}</td>
+          <td><span class="badge badge-{{ r.status.lower() }}">{{ r.status }}</span></td>
+          <td style="color:var(--muted); font-size:13px;">{{ r.created_at[:10] }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div style="text-align:center; padding:40px 0; color:var(--muted);">
+    <div style="font-size:40px; margin-bottom:12px;">📋</div>
+    <div style="margin-bottom:16px;">No reports yet. Help improve road safety!</div>
+    <a href="/driver/report" class="btn btn-teal">Submit First Report</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
