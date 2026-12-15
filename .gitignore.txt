@@ -1,0 +1,23 @@
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual environment
+venv/
+.venv/
+
+# Sensitive files
+.env
+.env.*
+!.env.example
+
+# Large datasets
+data/cleaned_data*
+data/filtered_states*
+data/US_Accidents_March23*
+
+# Temporary files
+*.log
+.DS_Store
